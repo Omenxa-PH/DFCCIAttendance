@@ -40,3 +40,15 @@ ssh -N -L 127.0.0.1:3042:127.0.0.1:3040 user@server
 Open http://127.0.0.1:3042/ for staff setup or http://127.0.0.1:3042/kiosk for the kiosk. The named `review-data` volume preserves only the server preview's records when the container restarts. Adjust `DFCCI_PREVIEW_PORT` and the tunnel destination together if 3040 is already in use.
 
 The bundle contains no existing SQLite database or credentials. Keep the port on loopback and do not attach a public proxy. Public hosting and use with church records require the managed authority and D09 review.
+
+## Private HTTPS preview behind Caddy
+
+A single HTTPS hostname can serve the preview when access is limited by a separate browser password. Set these values in an untracked `.env` beside the repository-root Compose file on the VPS.
+
+```dotenv
+DFCCI_PREVIEW_ORIGIN=https://dfcci-church-attendance.omnexaph.com
+DFCCI_PREVIEW_USER=preview
+DFCCI_PREVIEW_PASSWORD=REPLACE_WITH_A_RANDOM_PASSWORD
+```
+
+Use `openssl rand -hex 24` to generate the password and keep the file private. The HTTPS origin has no trailing slash. The Caddy site can use `reverse_proxy 127.0.0.1:3000` with Caddy's normal forwarded headers. Keep the Compose binding on loopback. Rebuild with `docker compose up -d --build --wait`. The browser prompt uses the preview credentials, and the in-app staff passphrase continues to protect staff tools. The SSH tunnel still works. Use synthetic records for this preview. Public production access remains subject to D09.

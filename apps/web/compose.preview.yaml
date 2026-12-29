@@ -4,6 +4,10 @@ services:
     build: .
     ports:
       - "127.0.0.1:${DFCCI_PREVIEW_PORT:-3040}:3000"
+    environment:
+      DFCCI_PREVIEW_ORIGIN: ${DFCCI_PREVIEW_ORIGIN:-}
+      DFCCI_PREVIEW_USER: ${DFCCI_PREVIEW_USER:-preview}
+      DFCCI_PREVIEW_PASSWORD: ${DFCCI_PREVIEW_PASSWORD:-}
     volumes:
       - review-data:/var/lib/dfcci
     cap_drop: [ALL]

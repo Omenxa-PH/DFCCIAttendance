@@ -12,7 +12,7 @@ function Brand() {
   return <header className="masthead"><div className="brand">
     <img src="/door-mark.png" alt="" width="42" height="42" />
     <strong>DFCCI</strong>
-  </div><span className="scope">Local web review</span></header>;
+  </div><span className="scope">Private web preview</span></header>;
 }
 
 function Heading({ section, title, children }) {
@@ -27,7 +27,7 @@ function authentication(state, busy, submit) {
     <div>
       <Heading section="Church attendance" title={wording}>
         <a href="/kiosk">Open public kiosk</a>
-        {!state.configured && <p>Use synthetic profiles and services for this local review.</p>}
+        {!state.configured && <p>Use synthetic profiles and services for this preview.</p>}
       </Heading>
       <form className="panel form" onSubmit={(event) => {
         event.preventDefault();

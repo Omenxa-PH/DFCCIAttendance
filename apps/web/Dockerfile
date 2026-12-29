@@ -6,6 +6,7 @@ RUN npm ci --no-audit --no-fund
 COPY app/ ./app/
 COPY lib/ ./lib/
 COPY public/ ./public/
+COPY proxy.js ./proxy.js
 RUN npm test && npm run build
 
 FROM node:26.15.1-bookworm-slim

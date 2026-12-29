@@ -338,3 +338,9 @@ The requester reported an open service that was absent from the web kiosk. Read-
 ## VPS Compose configuration
 
 Added the requested root `compose.yaml` for the DFCCI private preview. Validated it with `docker compose -f compose.yaml config --quiet` and inspected the resolved project name, loopback port and persistent data mount. No container was started and no VPS deployment was performed.
+
+## Password-protected HTTPS preview
+
+The requester reported that the DFCCI page loaded through Caddy while its API returned the localhost-review restriction. Added an opt-in HTTPS preview for a single configured origin, protected by browser Basic authentication and the existing staff session rules. Validates the forwarded HTTPS host and same-origin writes, issues Secure staff cookies for HTTPS, and preserves localhost access. Added Compose environment settings, Docker build input, ignored local environment files and instructions for the named VPS domain. No changes were made on the VPS and no data or schema changed. D09 and public production release remain pending.
+
+Ran `npm test` with four passing tests, `npm run build`, Compose configuration checks and a successful Linux amd64 Docker build. Tested with a disposable HTTPS reverse proxy and synthetic credentials. Verified authentication challenges, wrong-host and wrong-origin denial, successful protected kiosk/API access, Secure cookies and localhost continuity. No public deployment or production data test was performed. Next task is to apply the configured review origin and password on the VPS and verify its Caddy endpoint.

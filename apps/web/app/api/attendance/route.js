@@ -1,11 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import QRCode from 'qrcode';
+import { previewAccess, previewRejection } from '../../../lib/preview-access.mjs';
 import { createCardToken, createStore, InputError } from '../../../lib/store.mjs';
 
 export const runtime = 'nodejs';
 const sessionName = 'oneflock_web';
-const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 const attempts = new Map();
 let store;
 
@@ -22,12 +22,9 @@ function reply(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-function checkLocal(request) {
-  if (!localHost.test(request.headers.get('host') ?? '') ||
-      request.headers.has('x-forwarded-host') &&
-        !localHost.test(request.headers.get('x-forwarded-host'))) {
-    throw new InputError('This build is for local review.', 403);
-  }
+function setSession(response, name, value, maxAge, origin) {
+  const secure = origin.startsWith('https:') ? '; Secure' : '';
+  response.headers.append('Set-Cookie', `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`);
 }
 
 function token(request) {
@@ -53,7 +50,8 @@ function id(value) {
 
 export function GET(request) {
   try {
-    checkLocal(request);
+    const access = previewAccess(request.headers);
+    if (access.status) return previewRejection(access.status);
     const db = database();
     if (request.nextUrl.searchParams.get('kiosk') === '1') return reply(db.kioskInfo());
     return reply(state(db, token(request)));
@@ -64,8 +62,9 @@ export function GET(request) {
 
 export async function POST(request) {
   try {
-    checkLocal(request);
-    if (request.headers.get('origin') !== `http://${request.headers.get('host')}`) {
+    const access = previewAccess(request.headers);
+    if (access.status) return previewRejection(access.status);
+    if (request.headers.get('origin') !== access.origin) {
       throw new InputError('Open the attendance workspace before saving.', 403);
     }
     const raw = await request.text();
@@ -83,7 +82,7 @@ export async function POST(request) {
       if (count > 12) throw new InputError('Wait a minute before trying again.', 429);
       const session = db[input.action](input.username, input.passphrase);
       const response = reply(state(db, session));
-      response.headers.append('Set-Cookie', `${sessionName}=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600`);
+      setSession(response, sessionName, session, 3600, access.origin);
       return response;
     }
     if (input.action === 'kiosk.checkIn') {
@@ -108,7 +107,7 @@ export async function POST(request) {
     if (input.action === 'kiosk.staffSignIn') {
       db.logout(current);
       const response = reply({ message: 'Staff sign-in required.' });
-      response.headers.append('Set-Cookie', `${sessionName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+      setSession(response, sessionName, '', 0, access.origin);
       return response;
     }
     if (!db.authenticated(current)) throw new InputError('Sign in to continue.', 401);
@@ -117,7 +116,7 @@ export async function POST(request) {
       case 'logout': {
         db.logout(current);
         const response = reply(state(db));
-        response.headers.append('Set-Cookie', `${sessionName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+        setSession(response, sessionName, '', 0, access.origin);
         return response;
       }
       case 'issueCard': {
