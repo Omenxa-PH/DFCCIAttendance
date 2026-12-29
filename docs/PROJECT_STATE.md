@@ -388,3 +388,27 @@ Validated `docker compose config --quiet`, built the Linux amd64 Docker image wi
 ## Bulk kiosk connection utility
 
 Added `tools/connect-kiosk-members.mjs` for approved office rosters. By default it opens SQLite read-only and reports totals. Apply mode creates profiles and links in one transaction, skips inactive and already linked records, and leaves ambiguous names for individual review. Verified with disposable data using Node stdin, including dry-run immutability, duplicate-name and existing-profile handling, repeat execution, and unchanged attendance. Ran `git diff --check`. No local office or VPS records were linked by this work.
+
+## LEAD workflow and directory filters
+
+Revisited the linked DFCCI Talisay source and replaced the simplified LEAD form with a DFCCI-styled dashboard and tracker. The office uses the source curriculum's existing item IDs and stores enrollment, levels, item status, dates, and transition history in the existing version 4 member payload. Added enrollment, per-level and graduation filters, search, progress bars, conditional advance, earlier-level correction, saved drafts, and retained additional existing tracked items. The directory can combine age group, role, active status, gender and search filters. No data transfer, database schema change, or deployment occurred.
+
+Changed the office page and stylesheet, and added the LEAD panel, LEAD model, directory filter model and regression tests. Ran `npm test` with 12 passing tests, `npm run build` and `git diff --check`. An initial mobile-width Chromium run found a directory variable used before initialization. Moved the declaration and reran successfully with synthetic records. Verified age filtering, LEAD enrollment and search, completion progress, promotion, persistence, completion dates, history and graduation filtering. These are local review results and do not close D02 or D09.
+
+## Visible Members directory filters
+
+Grouped the existing Members filters into one section. Age and church role are button filters with directory-wide counts. Status and gender remain selectable and combine with the other filters. Name and person-code search includes linked kiosk codes as well as standalone profiles. Added a clear-all action and kept filtered result totals and empty-state feedback.
+
+Changed the office page and stylesheet. Ran `npm test` with 12 passing tests, `npm run build`, and `git diff --check`. A mobile-width Chromium run verified age and role counts, combining status, clear-all, empty results, and linked kiosk code search. No record or contract changes. Review checks do not advance live release gates.
+
+## Members summary cards
+
+Added Total, Active, Male, Female, and Graduated LEAD cards above the directory controls. Cards reflect office members across the full roster and remain stable while the directory is filtered. Changed the office page and stylesheet. Ran `npm test` with 12 passing tests, `npm run build`, and `git diff --check`. Verified the five requested values and stable totals during a search in mobile-width Chromium on the local dummy-data instance. No records, kiosk contracts, or deployment changed.
+
+## Members directory simplification
+
+Removed the Members search, filter controls, result count and clear action as requested. Retained the five office summary totals and the directory. Removed the unused directory filter helper, styling and filter-only test. Ran `npm test` with 11 passing tests, `npm run build`, and `git diff --check`. After restarting the local app, mobile-width Chromium verified the summary values, the full 80-person directory, absence of the controls and continued access to the LEAD filters. No records or deployment changed.
+
+## LEAD tracker action alignment
+
+Aligned the add-progress input and button on the same baseline with equal control heights, stacked them for very narrow screens, and gave Remove from LEAD a separate row. Changed only the tracker JSX and shared stylesheet. Ran `npm test` with 11 passing tests, `npm run build`, and `git diff --check`. Verified the rendered positions at 320, 390 and 1024 pixels in Chromium on the restarted local build. No records, contracts or release gates changed.

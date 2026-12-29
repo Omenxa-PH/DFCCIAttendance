@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { AttendancePanel, ServicesPanel } from './service-panels.jsx';
+import { LeadPanel } from './lead-panel.jsx';
+import { matchesLead, normalizeLead } from '../../lib/lead.mjs';
 import { validateBackup } from '../../lib/talisay.mjs';
 
 const tabs = ['Members', 'LEAD', 'Services', 'Attendance', 'Giving', 'Monthly summary', 'Celebrations', 'Categories', 'Backup'];
@@ -55,31 +57,6 @@ function MemberForm({ row, cats, save, cancel, busy }) {
   </form>;
 }
 
-function LeadForm({ member, commit, busy }) {
-  const entries = Object.entries(member.leadItems ?? {});
-  return <form className="form office-form" onSubmit={submit((form) => {
-    const level = Number(form.get('level'));
-    const enrolled = form.get('enrolled') === 'on';
-    const leadItems = Object.fromEntries(entries.map(([key]) => [key, form.get('item:' + key)]));
-    const newItem = form.get('newItem').trim();
-    if (newItem && !Object.hasOwn(leadItems,newItem)) leadItems[newItem] = 'Not Started';
-    const history = [...(member.leadHistory ?? [])];
-    if (level !== (member.leadLevel ?? 1)) history.push({ date:today(), from:member.leadLevel ?? 1, to:level });
-    commit({ ...member, leadEnrolled: enrolled, leadLevel: level, leadItems, leadHistory: history, leadDate: today() });
-  })}>
-    <label className="checkbox"><input type="checkbox" name="enrolled" defaultChecked={member.leadEnrolled === true} /> Enrolled</label>
-    <label>Level<select name="level" defaultValue={member.leadLevel ?? 1}>{[1,2,3,4].map((level) => <option key={level} value={level}>LEAD {level}</option>)}</select></label>
-    {entries.map(([key, status]) => <label key={key}>{key}
-      <select name={'item:' + key} defaultValue={status}>
-        {[...new Set(['Not Started', 'In Progress', 'Completed', status])].filter(Boolean)
-          .map((value) => <option key={value}>{value}</option>)}
-      </select>
-    </label>)}
-    <label>Add a progress item<input name="newItem" maxLength={90} /></label>
-    <div className="actions full"><Submit busy={busy}>Save LEAD progress</Submit></div>
-  </form>;
-}
-
 export default function TalisayOffice() {
   const [state, setState] = useState(null);
   const [tab, setTab] = useState('Members');
@@ -88,7 +65,6 @@ export default function TalisayOffice() {
   const [selectedService, setSelectedService] = useState(null);
   const [registerVisitor, setRegisterVisitor] = useState(false);
   const [card, setCard] = useState(null);
-  const [query, setQuery] = useState('');
   const [month, setMonth] = useState('');
   const [period, setPeriod] = useState('month');
   const [celebrationKind, setCelebrationKind] = useState('birthday');
@@ -140,8 +116,10 @@ export default function TalisayOffice() {
       setEditing(null);
       setFile(null);
       setMessage(success);
+      return true;
     } catch (cause) {
       setError(cause.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -182,7 +160,6 @@ export default function TalisayOffice() {
     setRegisterVisitor(false);
     setCard(null);
     setEditing(null);
-    setQuery('');
     setError('');
     setMessage('');
     if (label === 'Attendance' || label === 'Monthly summary') refreshAttendance();
@@ -222,7 +199,13 @@ export default function TalisayOffice() {
   const office = state.backup;
   const members = [...office.members].sort((a,b) => a.name.localeCompare(b.name));
   const lookup = new Map(members.map((member) => [member.id, member]));
-  const filter = (member) => member.name.toLowerCase().includes(query.trim().toLowerCase());
+  const memberTotals = [
+    ['Total', members.length],
+    ['Active', members.filter((member) => member.active !== false).length],
+    ['Male', members.filter((member) => String(member.gender ?? '').trim().toLowerCase() === 'male').length],
+    ['Female', members.filter((member) => String(member.gender ?? '').trim().toLowerCase() === 'female').length],
+    ['Graduated LEAD', members.filter((member) => matchesLead(normalizeLead(member), 'grad')).length],
+  ];
   const selectedMonth = month || today().slice(0,7);
   const weekStart = new Date(today()+'T00:00:00Z');
   weekStart.setUTCDate(weekStart.getUTCDate() - (weekStart.getUTCDay() + 6) % 7);
@@ -287,9 +270,11 @@ export default function TalisayOffice() {
             <button className="primary" onClick={() => { setRegisterVisitor(false); setEditing('new'); }}>Add member</button>
             <button onClick={() => { setEditing(null); setRegisterVisitor(!registerVisitor); }} aria-expanded={registerVisitor}>Register visitor</button>
           </div></div>
+          <dl className="member-totals" aria-label="Member totals">
+            {memberTotals.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
           {editing && <MemberForm key={editing} row={lookup.get(editing)} cats={office.cats} busy={busy} save={(row, useKiosk) => save({ ...office, members:replace(office.members,row) },
             useKiosk ? 'Member saved and ready for kiosk check-in.' : 'Member saved.', null, useKiosk ? row.id : undefined)} cancel={() => setEditing(null)} />}
-          <label className="search">Search names<input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           {registerVisitor && <form className="form inline-form" onSubmit={async (event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -318,7 +303,7 @@ export default function TalisayOffice() {
             <label className="checkbox"><input type="checkbox" required /> I confirm this member can use the selected kiosk profile.</label>
             <div className="actions"><Submit busy={busy}>Connect member</Submit><button type="button" onClick={() => setLinking(null)}>Cancel</button></div>
           </form>}
-          <ul className="rows">{members.filter(filter).map((member) => <li key={member.id}>
+          <ul className="rows">{members.map((member) => <li key={member.id}>
             <div><strong>{member.name}</strong><small>{member.group || 'Unassigned'} · {member.active === false ? 'Inactive' : 'Active'}</small></div>
             <div className="actions"><button onClick={() => setEditing(member.id)}>Edit</button>
               {linkedMembers.has(member.id) ? <button disabled={busy} onClick={() => attendanceAction({ action:'issueCard',personId:personByMember.get(member.id) })}>Issue QR card</button> : member.active !== false &&
@@ -332,19 +317,13 @@ export default function TalisayOffice() {
                 removeRow('members',member);
               }}>Remove</button></div>
           </li>)}
-          {standalonePeople.filter((person) => filter(person) || (query.trim() && person.code.toLowerCase().includes(query.trim().toLowerCase()))).map((person) => <li key={'person-' + person.id}>
+          {standalonePeople.map((person) => <li key={'person-' + person.id}>
             <div><strong>{person.name}</strong><small>{person.kind} · {person.code}</small></div>
             <button disabled={busy} onClick={() => attendanceAction({ action:'issueCard',personId:person.id })}>Issue QR card</button>
           </li>)}</ul>
-          {members.filter(filter).length === 0 && standalonePeople.length === 0 && <p>No matching people.</p>}
+          {members.length === 0 && standalonePeople.length === 0 && <p>No members or visitors yet.</p>}
         </section>}
-        {tab === 'LEAD' && <section className="panel">
-          <div className="panel-heading"><h2>LEAD progress</h2><span className="state">{members.filter((member) => member.leadEnrolled).length} enrolled</span></div>
-          <label>Member<select aria-label="LEAD member" value={editing ?? ''} onChange={(event) => setEditing(event.target.value)}>
-            <option value="">Choose a member</option>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-          </select></label>
-          {lookup.has(editing) && <LeadForm key={editing} member={lookup.get(editing)} commit={(row) => saveRow('members',row)} busy={busy} />}
-        </section>}
+        {tab === 'LEAD' && <LeadPanel members={members} busy={busy} commit={(row) => saveRow('members',row)} />}
         {tab === 'Services' && <ServicesPanel services={services} busy={busy} send={attendanceAction}
           selectService={(serviceId) => { setSelectedService(serviceId); choose('Attendance'); }} />}
         {tab === 'Attendance' && <>
