@@ -1,0 +1,272 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+
+const hour = 3_600_000;
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+
+export class InputError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function text(value, label, max = 100) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
+    throw new InputError(`Enter ${label} up to ${max} characters.`);
+  }
+  return value.trim();
+}
+
+export function createStore(path, clock = Date.now) {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA foreign_keys=ON;
+    PRAGMA journal_mode=WAL;
+    PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS administrator (
+      id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL,
+      salt TEXT NOT NULL, verifier TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS people (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL CHECK(kind IN ('Member', 'Visitor'))
+    );
+    CREATE TABLE IF NOT EXISTS services (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, starts_at INTEGER NOT NULL,
+      opens_at INTEGER, closes_at INTEGER, state TEXT NOT NULL DEFAULT 'Scheduled'
+        CHECK(state IN ('Scheduled','Open','Closed'))
+    );
+    CREATE TABLE IF NOT EXISTS kiosk_assignment (
+      slot INTEGER PRIMARY KEY CHECK(slot=1),
+      service_id INTEGER NOT NULL REFERENCES services(id)
+    );
+    CREATE TABLE IF NOT EXISTS qr_cards (
+      person_id INTEGER PRIMARY KEY REFERENCES people(id),
+      digest TEXT NOT NULL UNIQUE
+    );
+    CREATE TABLE IF NOT EXISTS attendance (
+      service_id INTEGER NOT NULL REFERENCES services(id),
+      person_id INTEGER NOT NULL REFERENCES people(id),
+      recorded_at INTEGER NOT NULL,
+      PRIMARY KEY(service_id, person_id)
+    );
+    CREATE TABLE IF NOT EXISTS reversals (
+      service_id INTEGER NOT NULL, person_id INTEGER NOT NULL,
+      reason TEXT NOT NULL, reversed_at INTEGER NOT NULL,
+      PRIMARY KEY(service_id, person_id),
+      FOREIGN KEY(service_id, person_id) REFERENCES attendance(service_id, person_id)
+    );
+  `);
+
+  function atomic(action) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = action();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  const account = db.prepare('SELECT * FROM administrator WHERE id=1');
+  const configured = () => Boolean(account.get());
+  function setup(username, passphrase) {
+    const login = text(username, 'a username', 64).toLowerCase();
+    if (typeof passphrase !== 'string' || passphrase.length < 8 || passphrase.length > 256) {
+      throw new InputError('Use a passphrase of 8 to 256 characters.');
+    }
+    const salt = randomBytes(32).toString('hex');
+    const verifier = scryptSync(passphrase, salt, 64).toString('hex');
+    return atomic(() => {
+      if (configured()) throw new InputError('Setup is already complete.', 409);
+      db.prepare('INSERT INTO administrator VALUES (1, ?, ?, ?)').run(login, salt, verifier);
+      return issueSession();
+    });
+  }
+
+  function issueSession() {
+    const token = randomBytes(32).toString('base64url');
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(clock());
+    db.prepare('INSERT INTO sessions VALUES (?, ?)').run(digest(token), clock() + hour);
+    return token;
+  }
+
+  function login(username, passphrase) {
+    const row = account.get();
+    if (typeof passphrase !== 'string' || passphrase.length > 256) {
+      throw new InputError('Check your username and passphrase.', 401);
+    }
+    const presented = scryptSync(passphrase, row?.salt ?? 'oneflock-local', 64);
+    if (!row || !timingSafeEqual(presented, Buffer.from(row.verifier, 'hex')) ||
+        typeof username !== 'string' || row.username !== username.trim().toLowerCase()) {
+      throw new InputError('Check your username and passphrase.', 401);
+    }
+    return issueSession();
+  }
+
+  function authenticated(token) {
+    return Boolean(token && db.prepare(
+      'SELECT 1 FROM sessions WHERE digest=? AND expires_at>?',
+    ).get(digest(token), clock()));
+  }
+
+  function logout(token) {
+    if (token) db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token));
+  }
+
+  function register(input) {
+    const name = text(input.name, 'a display name', 120);
+    const code = text(input.code, 'a person code', 24).toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9-]{1,23}$/.test(code)) {
+      throw new InputError('Use 2 to 24 letters, numbers or dashes for the code.');
+    }
+    if (!['Member','Visitor'].includes(input.kind) || input.agreed !== true) {
+      throw new InputError('Choose a profile type and confirm registration agreement.');
+    }
+    if (db.prepare('INSERT INTO people(name,code,kind) VALUES(?,?,?) ON CONFLICT(code) DO NOTHING')
+      .run(name, code, input.kind).changes === 0) {
+      throw new InputError('That code is already registered.', 409);
+    }
+  }
+
+  function schedule(input) {
+    const name = text(input.name, 'a service name');
+    const starts = Date.parse(input.startsAt);
+    if (!Number.isFinite(starts)) throw new InputError('Choose a service date and time.');
+    db.prepare('INSERT INTO services(name,starts_at) VALUES(?,?)').run(name, starts);
+  }
+
+  function kioskInfo() {
+    const active = db.prepare(`
+      SELECT s.id, s.name, s.starts_at, s.closes_at
+      FROM kiosk_assignment k JOIN services s ON s.id=k.service_id
+      WHERE k.slot=1 AND s.state='Open' AND s.opens_at<=? AND s.closes_at>?
+    `).get(clock(), clock());
+    return { service: active ?? null };
+  }
+
+  function requireKiosk(serviceId) {
+    if (kioskInfo().service?.id !== serviceId) {
+      throw new InputError('This kiosk check-in window has ended. Ask a volunteer.', 409);
+    }
+  }
+
+  function setState(id, state) {
+    return atomic(() => {
+      const now = clock();
+      const changed = state === 'Open'
+        ? db.prepare("UPDATE services SET state='Open', opens_at=?, closes_at=? WHERE id=? AND state='Scheduled'")
+            .run(now, now + hour, id).changes
+        : db.prepare("UPDATE services SET state='Closed' WHERE id=? AND state='Open'").run(id).changes;
+      if (!changed) throw new InputError('The service status changed. Refresh and try again.', 409);
+      if (state === 'Open') {
+        db.prepare('INSERT INTO kiosk_assignment VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET service_id=excluded.service_id').run(id);
+      } else {
+        db.prepare('DELETE FROM kiosk_assignment WHERE service_id=?').run(id);
+      }
+    });
+  }
+
+  function assignKiosk(serviceId) {
+    atomic(() => {
+      activeService(serviceId);
+      db.prepare('INSERT INTO kiosk_assignment VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET service_id=excluded.service_id').run(serviceId);
+    });
+  }
+
+  function activeService(serviceId) {
+    const now = clock();
+    const service = db.prepare('SELECT * FROM services WHERE id=?').get(serviceId);
+    if (!service || service.state !== 'Open' || now < service.opens_at || now >= service.closes_at) {
+      throw new InputError('This service is outside its open check-in window.', 409);
+    }
+    return now;
+  }
+
+  function saveAttendance(serviceId, personId) {
+    const now = activeService(serviceId);
+    if (!db.prepare('SELECT id FROM people WHERE id=?').get(personId)) {
+      throw new InputError('Choose a registered person.', 404);
+    }
+    const result = db.prepare(
+      'INSERT INTO attendance VALUES(?,?,?) ON CONFLICT(service_id,person_id) DO NOTHING',
+    ).run(serviceId, personId, now);
+    return result.changes ? 'Attendance recorded.' : 'This attendance record already exists.';
+  }
+
+  const checkIn = (serviceId, personId) => atomic(() => saveAttendance(serviceId, personId));
+
+  function issueCard(personId) {
+    if (!db.prepare('SELECT id FROM people WHERE id=?').get(personId)) {
+      throw new InputError('Choose a registered person.', 404);
+    }
+    const token = 'ofw1.' + randomBytes(32).toString('base64url');
+    db.prepare('INSERT INTO qr_cards VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET digest=excluded.digest')
+      .run(personId, digest(token));
+    return token;
+  }
+
+  function kioskCheckIn(serviceId, token) {
+    return atomic(() => {
+      requireKiosk(serviceId);
+      const card = typeof token === 'string' && /^ofw1\.[A-Za-z0-9_-]{43}$/.test(token)
+        ? db.prepare('SELECT person_id FROM qr_cards WHERE digest=?').get(digest(token))
+        : null;
+      if (!card) throw new InputError('We couldn’t use that QR card. Ask a volunteer.');
+      return saveAttendance(serviceId, card.person_id);
+    });
+  }
+
+  function kioskRegister(serviceId, input) {
+    atomic(() => {
+      requireKiosk(serviceId);
+      const name = text(input.name, 'a display name', 120);
+      if (db.prepare('SELECT 1 FROM people WHERE name=? COLLATE NOCASE').get(name)) {
+        throw new InputError('Ask a volunteer to complete registration.', 409);
+      }
+      try {
+        register(input);
+      } catch (error) {
+        if (error instanceof InputError && error.status === 409) {
+          throw new InputError('Ask a volunteer to complete registration.', 409);
+        }
+        throw error;
+      }
+    });
+  }
+
+  function reverse(serviceId, personId, reason) {
+    const explanation = text(reason, 'a reason', 240);
+    const record = db.prepare('SELECT 1 FROM attendance WHERE service_id=? AND person_id=?')
+      .get(serviceId, personId);
+    if (!record) throw new InputError('Attendance record unavailable.', 404);
+    db.prepare('INSERT INTO reversals VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
+      .run(serviceId, personId, explanation, clock());
+  }
+
+  function snapshot() {
+    return {
+      people: db.prepare('SELECT * FROM people ORDER BY name, code').all(),
+      services: db.prepare(`
+        SELECT s.*, COUNT(a.person_id) - COUNT(r.person_id) AS present
+        FROM services s LEFT JOIN attendance a ON a.service_id=s.id
+        LEFT JOIN reversals r ON r.service_id=a.service_id AND r.person_id=a.person_id
+        GROUP BY s.id ORDER BY s.starts_at DESC, s.id DESC
+      `).all(),
+      attendance: db.prepare(`
+        SELECT a.*, p.name, p.code, r.reason FROM attendance a
+        JOIN people p ON p.id=a.person_id
+        LEFT JOIN reversals r ON r.service_id=a.service_id AND r.person_id=a.person_id
+        ORDER BY a.recorded_at DESC
+      `).all(),
+    };
+  }
+
+  return { configured, setup, login, authenticated, logout, register, schedule, setState, checkIn, reverse, snapshot, kioskInfo, kioskCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+}

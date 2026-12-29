@@ -1,0 +1,20 @@
+# Tooling and license assessment
+
+**Phase 01 baseline observed 27 December 2026.** Repository inspection found no application manifests or lockfiles. These checks establish local availability and upstream guidance. No production dependency or model has been installed, pinned, approved or benchmarked.
+
+| Area | Observation and evidence | Next gate |
+| --- | --- | --- |
+| Host | macOS 26.5.1 arm64, Python 3.14.6. Git command available, workspace lacks Git metadata. | Decide repository workflow before implementation. |
+| Android | Flutter, Dart and adb absent from the command path. No adb at the checked default SDK location. [Flutter Android setup](https://docs.flutter.dev/platform-integration/android/setup) describes SDK tooling and validation. | Before Phase 03 validate Flutter doctor, Android SDK, licenses, build tools, emulator and physical device. No Android compatibility claim. |
+| Apple | Active developer directory is CommandLineTools. xcodebuild reported a full Xcode selection is required. See [Flutter iOS setup](https://docs.flutter.dev/platform-integration/ios/setup). | Separate Xcode, signing, plugin and device checks before any iOS release. |
+| Storage | [Drift encryption guidance](https://drift.simonbinder.eu/platforms/encryption/) describes native encrypted SQLite options including SQLite3MultipleCiphers. [SQLCipher terms](https://www.zetetic.net/sqlcipher/license/) distinguish community attribution and commercial rights. These are distinct candidates. | Review actual wrapper, native libraries, license notices, build output and upgrade compatibility separately. Prove encryption including journals and failed-key behavior under ADR-0003. |
+| Biometric runtime | [ONNX Runtime license](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) covers runtime code. No detector, embedding weights, liveness component, evaluation corpus or preprocessing package selected. | Phase 05 must review each artifact and bundled dependency separately for provenance, allowed use, redistribution, required notices, device support and digest. Runtime rights alone cannot qualify model weights. |
+| Managed backend | Local Java inventory includes 21 and 25, default 25. Maven, Gradle and psql absent from command path. [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html) list Java 21 within the documented Java range. | Validate an explicit Java 21 toolchain, build wrapper, Spring release, PostgreSQL driver, migrations, service integration and licenses before pinning. |
+| Portal | Node v26.15.1 and npm 11.21.3 available. pnpm absent from command path. Installed Node exceeds the minimum on the [Next.js installation page](https://nextjs.org/docs/app/getting-started/installation). | Verify supported release line, package manager, browser coverage and actual build together. A minimum version comparison alone is insufficient. |
+| Deployment | Docker CLI 29.2.1 and Compose v5.0.2 reported versions. No daemon, images, database or staging environment tested. | Check hosting policy, licensing, image provenance, compatibility, backup, TLS and LAN outage at managed gates. |
+
+Before adoption record exact dependency, publisher, source, artifact digest, version, transitive components, license text and notice obligations, supported targets, relevant build/test evidence and reviewer. Unverified components remain candidates. A failed face dependency blocks B only. Failure to protect local persistence blocks S implementation beyond isolated feasibility work.
+
+## Phase 03 Android toolchain
+
+The workspace now has a locked Flutter application. The Mac ran Flutter 3.50.4, Dart 3.14.4, Gradle 9.5.0, Android SDK 35 and 36, NDK 28.2.13676358 and the Android Studio JBR 25.0.4.1 for the APK build. JDK 21.0.13 also ran the Gradle version check. The ARM64 build uses Drift 2.36.0, sqlite3 3.9.4 and Flutter Secure Storage 11.2.0. The lockfile records resolved dependency versions. See the [current evidence](PROJECT_STATE.md) and [build commands](../apps/mobile/README.md).

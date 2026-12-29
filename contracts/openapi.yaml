@@ -1,0 +1,345 @@
+openapi: 3.0.3
+info:
+  title: OneFlock managed service
+  version: 0.1.0
+  description: |
+    Proposed Phase 01 subset. No deployed service. All transport requires TLS.
+    Resolve scope from authenticated grants. Never trust a caller's scope filter.
+    No face images, templates, embeddings or scores in any payload.
+servers:
+  - url: /api/v1
+security:
+  - Device: []
+paths:
+  /devices/pair:
+    post:
+      operationId: redeemPairGrant
+      summary: Redeem an administrator-issued one-use grant over a trusted connection
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grant, deviceId, publicKey, version]
+              properties:
+                grant: {type: string, minLength: 1, writeOnly: true}
+                deviceId: {$ref: '#/components/schemas/Id'}
+                publicKey: {type: string, minLength: 1}
+                version: {type: integer, enum: [1]}
+      responses:
+        '200':
+          description: Scope and one-time device credential. Never log or cache the response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [deviceId, churchId, campusId, authorityId, credential, epoch]
+                properties:
+                  deviceId: {$ref: '#/components/schemas/Id'}
+                  churchId: {$ref: '#/components/schemas/Id'}
+                  campusId: {$ref: '#/components/schemas/Id'}
+                  authorityId: {$ref: '#/components/schemas/Id'}
+                  credential: {type: string, minLength: 1}
+                  epoch: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Error'}
+  /sync/bootstrap:
+    get:
+      operationId: readSnapshot
+      summary: Page through a consistent snapshot. Omit cursor on first request.
+      parameters:
+        - {in: query, name: cursor, required: false, schema: {type: string, minLength: 1}}
+      responses:
+        '200': {$ref: '#/components/responses/ChangePage'}
+        default: {$ref: '#/components/responses/Error'}
+  /sync/push:
+    post:
+      operationId: submitOperations
+      summary: Process stable operation IDs in dependency order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, epoch, operations]
+              properties:
+                version: {type: integer, enum: [1]}
+                epoch: {$ref: '#/components/schemas/Id'}
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {$ref: '#/components/schemas/Operation'}
+      responses:
+        '200':
+          description: Committed results only. A missing result stays pending.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Receipt'}
+        default: {$ref: '#/components/responses/Error'}
+  /sync/pull:
+    get:
+      operationId: readChanges
+      summary: Return changes after a device-bound epoch and scope checkpoint
+      parameters:
+        - {in: query, name: cursor, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        '200': {$ref: '#/components/responses/ChangePage'}
+        default: {$ref: '#/components/responses/Error'}
+  /reports/attendance:
+    get:
+      operationId: attendanceReport
+      summary: Return scoped effective counts and stale coverage
+      security: [{Staff: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Campus'}
+        - {$ref: '#/components/parameters/LocalDate'}
+        - {$ref: '#/components/parameters/Occurrence'}
+      responses:
+        '200':
+          description: Effective totals excluding disputed rows
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [asOf, partial, present, disputed, staleDevices]
+                properties:
+                  asOf: {$ref: '#/components/schemas/Instant'}
+                  partial: {type: boolean}
+                  present: {type: integer, minimum: 0}
+                  disputed: {type: integer, minimum: 0}
+                  staleDevices: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
+  /reports/attendance.csv:
+    get:
+      operationId: exportAttendance
+      summary: Audit and export only approved fields under an explicit export grant
+      security: [{Staff: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Campus'}
+        - {$ref: '#/components/parameters/LocalDate'}
+        - {$ref: '#/components/parameters/Occurrence'}
+      responses:
+        '200':
+          description: Sanitized UTF-8 CSV for the same report filters
+          content:
+            text/csv:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    Device:
+      type: http
+      scheme: bearer
+      description: Paired device credential. Validate the acting staff grant independently.
+    Staff:
+      type: http
+      scheme: bearer
+      description: Scoped staff credential used by the authorized administration service.
+  parameters:
+    Campus:
+      in: query
+      name: campusId
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    LocalDate:
+      in: query
+      name: localDate
+      required: true
+      schema: {type: string, format: date}
+    Occurrence:
+      in: query
+      name: occurrenceId
+      required: false
+      schema: {$ref: '#/components/schemas/Id'}
+  responses:
+    Error:
+      description: |
+        400 invalid input, 401 expired or missing credentials, 403 forbidden,
+        409 conflict, 410 expired cursor, 422 unsupported version,
+        429 rate limit or 503 temporarily unavailable. Never echo private data.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, correlationId]
+            properties:
+              code: {type: string, enum: [INVALID, UNAUTHENTICATED, FORBIDDEN, CONFLICT, CURSOR_EXPIRED, VERSION_UNSUPPORTED, RATE_LIMITED, UNAVAILABLE]}
+              correlationId: {$ref: '#/components/schemas/Id'}
+              retryAfterSeconds: {type: integer, minimum: 0}
+    ChangePage:
+      description: Apply changes and checkpoint atomically. Final bootstrap cursor starts incremental pull.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Page'}
+  schemas:
+    Id: {type: string, format: uuid}
+    Instant: {type: string, format: date-time, description: UTC with milliseconds and Z}
+    Revision: {type: integer, minimum: 1}
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [version, operationId, actorGrantId, observedAt, payload]
+      properties:
+        version: {type: integer, enum: [1]}
+        operationId: {$ref: '#/components/schemas/Id'}
+        actorGrantId: {$ref: '#/components/schemas/Id'}
+        observedAt: {$ref: '#/components/schemas/Instant'}
+        payload:
+          oneOf:
+            - {$ref: '#/components/schemas/CheckIn'}
+            - {$ref: '#/components/schemas/FaceCheckIn'}
+            - {$ref: '#/components/schemas/Withdrawal'}
+            - {$ref: '#/components/schemas/Correction'}
+    CheckIn:
+      type: object
+      additionalProperties: false
+      required: [kind, personId, occurrenceId, method]
+      properties:
+        kind: {type: string, enum: [attendance.confirm]}
+        personId: {$ref: '#/components/schemas/Id'}
+        occurrenceId: {$ref: '#/components/schemas/Id'}
+        method: {type: string, enum: [QR, MANUAL]}
+    FaceCheckIn:
+      type: object
+      additionalProperties: false
+      required: [kind, personId, occurrenceId, method, consentGeneration]
+      properties:
+        kind: {type: string, enum: [attendance.confirm]}
+        personId: {$ref: '#/components/schemas/Id'}
+        occurrenceId: {$ref: '#/components/schemas/Id'}
+        method: {type: string, enum: [FACE]}
+        consentGeneration: {$ref: '#/components/schemas/Revision'}
+    Withdrawal:
+      type: object
+      additionalProperties: false
+      required: [kind, personId, purpose, generation, effectiveAt]
+      properties:
+        kind: {type: string, enum: [consent.withdraw]}
+        personId: {$ref: '#/components/schemas/Id'}
+        purpose: {type: string, enum: [FACE_CHECK_IN]}
+        generation: {$ref: '#/components/schemas/Revision'}
+        effectiveAt: {$ref: '#/components/schemas/Instant'}
+    Correction:
+      type: object
+      additionalProperties: false
+      required: [kind, personId, occurrenceId, baseRevision, reasonCode, action]
+      description: correctedAt required only for ADJUST_TIME. Validate administrator authority.
+      properties:
+        kind: {type: string, enum: [attendance.correct]}
+        personId: {$ref: '#/components/schemas/Id'}
+        occurrenceId: {$ref: '#/components/schemas/Id'}
+        baseRevision: {$ref: '#/components/schemas/Revision'}
+        reasonCode: {type: string, minLength: 1, maxLength: 64}
+        action: {type: string, enum: [REVERSE, REINSTATE, ADJUST_TIME]}
+        correctedAt: {$ref: '#/components/schemas/Instant'}
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [operationId, outcome]
+      properties:
+        operationId: {$ref: '#/components/schemas/Id'}
+        outcome: {type: string, enum: [ACCEPTED, DUPLICATE, REVIEW, REJECTED]}
+        revision: {$ref: '#/components/schemas/Revision'}
+        reviewId: {$ref: '#/components/schemas/Id'}
+        reasonCode: {type: string, maxLength: 64}
+    Page:
+      type: object
+      additionalProperties: false
+      required: [version, epoch, serverTime, policy, changes, nextCursor, hasMore]
+      properties:
+        version: {type: integer, enum: [1]}
+        epoch: {$ref: '#/components/schemas/Id'}
+        serverTime: {$ref: '#/components/schemas/Instant'}
+        policy:
+          type: object
+          additionalProperties: false
+          required: [policyVersion, staffValidUntil]
+          properties:
+            policyVersion: {$ref: '#/components/schemas/Revision'}
+            staffValidUntil: {$ref: '#/components/schemas/Instant'}
+            faceValidUntil: {$ref: '#/components/schemas/Instant'}
+        nextCursor: {type: string, minLength: 1}
+        hasMore: {type: boolean}
+        changes:
+          type: array
+          maxItems: 100
+          items:
+            oneOf:
+              - {$ref: '#/components/schemas/Person'}
+              - {$ref: '#/components/schemas/Occurrence'}
+              - {$ref: '#/components/schemas/Attendance'}
+              - {$ref: '#/components/schemas/Restriction'}
+              - {$ref: '#/components/schemas/Tombstone'}
+    Person:
+      type: object
+      additionalProperties: false
+      required: [personId, campusId, revision, displayName, code, category, active]
+      properties:
+        personId: {$ref: '#/components/schemas/Id'}
+        campusId: {$ref: '#/components/schemas/Id'}
+        revision: {$ref: '#/components/schemas/Revision'}
+        displayName: {type: string, minLength: 1, maxLength: 256}
+        code: {type: string, minLength: 1, maxLength: 64}
+        category: {type: string, enum: [MEMBER, VISITOR]}
+        active: {type: boolean}
+    Occurrence:
+      type: object
+      additionalProperties: false
+      required: [occurrenceId, campusId, revision, name, zone, localDate, start, end, openAt, closeAt, status]
+      properties:
+        occurrenceId: {$ref: '#/components/schemas/Id'}
+        campusId: {$ref: '#/components/schemas/Id'}
+        revision: {$ref: '#/components/schemas/Revision'}
+        name: {type: string, minLength: 1, maxLength: 256}
+        zone: {type: string, minLength: 1, maxLength: 128}
+        localDate: {type: string, format: date}
+        start: {$ref: '#/components/schemas/Instant'}
+        end: {$ref: '#/components/schemas/Instant'}
+        openAt: {$ref: '#/components/schemas/Instant'}
+        closeAt: {$ref: '#/components/schemas/Instant'}
+        status: {type: string, enum: [SCHEDULED, OPEN, CLOSED, CANCELED]}
+    Attendance:
+      type: object
+      additionalProperties: false
+      required: [personId, occurrenceId, revision, status, effectiveAt, method, winningOperationId]
+      properties:
+        personId: {$ref: '#/components/schemas/Id'}
+        occurrenceId: {$ref: '#/components/schemas/Id'}
+        revision: {$ref: '#/components/schemas/Revision'}
+        status: {type: string, enum: [PRESENT, REVERSED, REVIEW]}
+        effectiveAt: {$ref: '#/components/schemas/Instant'}
+        method: {type: string, enum: [QR, MANUAL, FACE]}
+        winningOperationId: {$ref: '#/components/schemas/Id'}
+    Restriction:
+      type: object
+      additionalProperties: false
+      required: [personId, revokedThrough, effectiveAt]
+      properties:
+        personId: {$ref: '#/components/schemas/Id'}
+        revokedThrough: {$ref: '#/components/schemas/Revision'}
+        effectiveAt: {$ref: '#/components/schemas/Instant'}
+    Tombstone:
+      type: object
+      additionalProperties: false
+      required: [entityKind, entityId, generation, effectiveAt]
+      properties:
+        entityKind: {type: string, enum: [PERSON, OCCURRENCE, CONSENT]}
+        entityId: {$ref: '#/components/schemas/Id'}
+        generation: {$ref: '#/components/schemas/Revision'}
+        effectiveAt: {$ref: '#/components/schemas/Instant'}
