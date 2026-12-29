@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { emptyOffice, validateBackup } from './talisay.mjs';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const hour = 3_600_000;
@@ -42,6 +43,11 @@ export function createStore(path, clock = Date.now) {
       opens_at INTEGER, closes_at INTEGER, state TEXT NOT NULL DEFAULT 'Scheduled'
         CHECK(state IN ('Scheduled','Open','Closed'))
     );
+    CREATE TABLE IF NOT EXISTS office_review (
+      slot INTEGER PRIMARY KEY CHECK(slot=1),
+      revision INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS kiosk_assignment (
       slot INTEGER PRIMARY KEY CHECK(slot=1),
       service_id INTEGER NOT NULL REFERENCES services(id)
@@ -49,6 +55,10 @@ export function createStore(path, clock = Date.now) {
     CREATE TABLE IF NOT EXISTS qr_cards (
       person_id INTEGER PRIMARY KEY REFERENCES people(id),
       digest TEXT NOT NULL UNIQUE
+    );
+    CREATE TABLE IF NOT EXISTS office_member_links (
+      member_id TEXT PRIMARY KEY,
+      person_id INTEGER NOT NULL UNIQUE REFERENCES people(id)
     );
     CREATE TABLE IF NOT EXISTS attendance (
       service_id INTEGER NOT NULL REFERENCES services(id),
@@ -312,6 +322,74 @@ export function createStore(path, clock = Date.now) {
       .run(serviceId, personId, explanation, clock());
   }
 
+  function office() {
+    const row = db.prepare('SELECT revision,payload FROM office_review WHERE slot=1').get();
+    return row ? { revision: row.revision, backup: JSON.parse(row.payload) } : { revision: 0, backup: emptyOffice() };
+  }
+
+  function saveOffice(revision, backup, registerMemberId) {
+    try { validateBackup(backup); } catch (error) { throw new InputError(error.message); }
+    return atomic(() => {
+      const current = office();
+      if (current.revision !== revision) throw new InputError('The workspace changed. Reload before saving.', 409);
+      const memberIds = new Set(backup.members.map((member) => member.id));
+      if (db.prepare('SELECT member_id FROM office_member_links').all().some(({ member_id }) => !memberIds.has(member_id))) {
+        throw new InputError('Keep members connected to kiosk history in the office roster.', 409);
+      }
+      if (registerMemberId !== undefined) {
+        const member = backup.members.find((entry) => entry.id === registerMemberId);
+        if (!member || member.active === false || current.backup.members.some((entry) => entry.id === registerMemberId)) {
+          throw new InputError('Choose a new active member for kiosk registration.');
+        }
+        connectNewKioskMember(member);
+      }
+      const membersById = new Map(backup.members.map((member) => [member.id, member]));
+      const previousMembersById = new Map(current.backup.members.map((member) => [member.id, member]));
+      for (const { member_id, person_id } of db.prepare('SELECT * FROM office_member_links').all()) {
+        const name = membersById.get(member_id).name;
+        const previous = previousMembersById.get(member_id);
+        if (previous && name !== previous.name) {
+          db.prepare('UPDATE people SET name=? WHERE id=?').run(text(name, 'a display name', 120), person_id);
+        }
+      }
+      db.prepare(`
+        INSERT INTO office_review VALUES (1, ?, ?)
+        ON CONFLICT(slot) DO UPDATE SET revision=excluded.revision,payload=excluded.payload
+      `).run(revision + 1, JSON.stringify(backup));
+      return { revision: revision + 1, backup };
+    });
+  }
+
+  function connectNewKioskMember(member) {
+    const name = text(member.name, 'a display name', 120);
+    const sameName = db.prepare('SELECT 1 FROM people WHERE name=? COLLATE NOCASE').get(name);
+    if (sameName) throw new InputError('A kiosk profile already uses this name. Save the member record and connect the existing profile.', 409);
+    const personId = register({ name, code: 'M-' + randomBytes(8).toString('hex'), kind: 'Member', agreed: true });
+    db.prepare('INSERT INTO office_member_links VALUES (?, ?)').run(member.id, personId);
+  }
+
+  function linkOfficeMember(memberId, personId) {
+    return atomic(() => {
+      const member = office().backup.members.find((entry) => entry.id === memberId);
+      if (!member || member.active === false) throw new InputError('Choose an active office member.');
+      if (db.prepare('SELECT 1 FROM office_member_links WHERE member_id=?').get(memberId)) {
+        throw new InputError('This member is already connected.', 409);
+      }
+      if (personId === null) return connectNewKioskMember(member);
+      if (!db.prepare('SELECT 1 FROM people WHERE id=?').get(personId)) throw new InputError('Choose an existing kiosk profile.');
+      if (db.prepare('SELECT 1 FROM office_member_links WHERE person_id=?').get(personId)) {
+        throw new InputError('This kiosk profile is already connected.', 409);
+      }
+      db.prepare('INSERT INTO office_member_links VALUES (?, ?)').run(memberId, personId);
+    });
+  }
+
+  function officeAttendance() {
+    const { people, services, attendance } = snapshot();
+    const links = db.prepare('SELECT member_id, person_id FROM office_member_links').all();
+    return { people, services, attendance, links };
+  }
+
   function snapshot() {
     return {
       people: db.prepare('SELECT * FROM people ORDER BY name, code').all(),
@@ -330,5 +408,5 @@ export function createStore(path, clock = Date.now) {
     };
   }
 
-  return { configured, setup, login, authenticated, logout, register, schedule, setState, checkIn, reverse, snapshot, kioskInfo, kioskCheckIn, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+  return { configured, setup, login, authenticated, logout, register, schedule, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
 }

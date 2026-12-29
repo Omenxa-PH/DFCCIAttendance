@@ -348,3 +348,39 @@ Ran `npm test` with four passing tests, `npm run build`, Compose configuration c
 ## VPS preview environment forwarding fix
 
 The requester reported the HTTPS preview host rejection. The domain returned HTTP 403. Inspection showed the current repository-root Compose file retained the user's port 3001 mapping but had lost its preview environment entries. Restored the three entries without changing ports, storage, or Caddy. Validated Docker Compose and checked that a synthetic origin and password are passed into the resolved service. The VPS was not changed. Next task is to deploy the updated file, verify the actual listening port matches Caddy, and confirm the HTTPS browser credential challenge.
+
+## Talisay office integration review
+
+The requester authorized development of a new workspace based on the existing Talisay app. Inspected its public application shell and version 4 backup contract. Added a staff-authenticated loopback review at `/talisay` for members, LEAD progress, attendance rosters, giving records, monthly summaries, celebrations, categories and backup preview/import/export. Giving is synthetic recordkeeping in this review, with no payment handling. The office payload has its own revision-checked SQLite table. It uses the existing web staff session. Kiosk profiles and attendance remain independent.
+
+Changed `apps/web/app/talisay/page.jsx`, `apps/web/app/api/talisay/route.js`, `apps/web/lib/talisay.mjs`, `apps/web/lib/talisay.test.mjs`, `apps/web/lib/review-store.mjs`, `apps/web/lib/store.mjs`, `apps/web/app/api/attendance/route.js`, `apps/web/app/page.jsx` and `apps/web/app/globals.css`.
+
+Ran `npm test` with six passing tests and `npm run build` successfully. A disposable Chromium session against `npm start -- --port 3041` verified staff session access, version 4 backup preview/import, member display, monthly totals, cross-origin write denial and kiosk availability. The storage test verified revision conflicts, atomic failure and unchanged kiosk records. These are review checks related to T23, T32, T40 and T42. They do not close those gates. Ran `git diff --check` successfully.
+
+Assumptions and gaps. The version 4 export is the transfer format. The office and kiosk remain separate pending an approved member mapping and reconciliation policy. Source shared-device sync and exact workflow parity remain unverified. Review JSON and SQLite are usable only with synthetic or redacted material. No live backup was supplied or imported and no deployment was made. Church owner and privacy review must approve live data scope, finance access, custody, retention, protected backup and restore, and any member mapping before migration. Record count and link reconciliation with a church-controlled export are the next migration checks. D02 and D09 remain open.
+
+## Talisay source dummy-data migration
+
+The requester confirmed the source site's records are dummy data and authorized migration. Used the site's normal sign-in and Export Backup action in an isolated browser session with shared database writes blocked. Validated the version 4 download and used the revision-checked local office save in the existing web database. The store readback matched the full backup and confirmed 78 members, 1 attendance record, 0 giving records and 0 unresolved member links. Checked that the kiosk snapshot was identical before and after. Restarted the local web process with `npm start -- --port 3040` and used curl to verify HTTP 200 for the office page and kiosk API and HTTP 401 for the staff-protected office API without a session. Removed the temporary export. No source records, credentials, or backup contents were added to tracked files. These are supplemental T32 and T40 review checks using dummy data. No VPS deployment occurred and the live production gates remain open.
+
+## Talisay local staff password reset
+
+On request, reset the local `admin` account with the existing verifier format and revoked active staff sessions in the same transaction. Kept the new password in a user-only file outside the workspace. Verified sign-in and authorized Talisay office access on port 3040, confirmed the imported office revision, then ended the verification session. No application code or VPS changes.
+
+## DFCCI Office as the primary local web workspace
+
+Moved the staff attendance controls to `/staff`, made DFCCI Office the home page, retained the `/talisay` alias and kept the public kiosk at `/kiosk`. Updated the office API and store with an additive one-to-one link between office and kiosk identities. Staff confirm each link and can preserve existing cards by choosing an existing kiosk person. Office attendance and monthly summaries read the canonical service ledger. Historical imports stay archived. See [ADR-0011](decisions/ADR-0011-office-kiosk-link.md) for compatibility and recovery.
+
+Ran `npm test` with seven passing tests, `npm run build` and `git diff --check`. The regression check covered an explicit member link, duplicate check-in handling, protection against removing the linked member through backup import and preservation of the legacy archive. Restarted the local preview on port 3040. No automatic identity matching or VPS deployment was performed. Review checks relate to T32 and T40 and do not close live release gates.
+
+## Unified DFCCI Office staff controls
+
+Made `/staff` a sign-in entry that returns authenticated staff to DFCCI Office. Moved service management, staffed check-in and corrections into the office using its existing attendance API. The Members directory includes imported members and existing kiosk registrations, hides the duplicate kiosk row once a member link is confirmed, and handles visitor registration and QR cards. New consenting members can be enrolled in both records atomically through one form. Existing member links and kiosk citations retain their IDs. Linked name edits propagate to the kiosk profile.
+
+Updated the office and sign-in pages, shared service panels, office route, store and targeted regression test. Ran `npm test` with eight passing tests, `npm run build` and `git diff --check`. With disposable data in Chromium, verified one directory entry after member registration, scheduling and opening a service, public kiosk search check-in, office refresh and reversal, and redirection from the old staff entry. Restarted the local app on port 3040. Existing ambiguous identity matches still require staff confirmation. Tests supplement T32 and T40. The VPS was not deployed.
+
+## VPS release candidate
+
+The requester asked to deploy for use. Verified the existing HTTPS domain responds with an authentication challenge. The SSH server rejected noninteractive authentication for `administrator` on port 22. Added an explicit `DFCCI_OFFICE_HTTPS_PREVIEW=1` opt-in to the existing password-protected HTTPS origin. Browser authentication and the application staff session remain mandatory. Preserved the existing Compose storage and loopback port 3001.
+
+Validated `docker compose config --quiet`, built the Linux amd64 Docker image with nine passing tests and a successful Next.js build, and ran a disposable container with synthetic requests emulating Caddy's forwarded headers. Verified the browser challenge, separate staff gate, Secure session cookie, office access and kiosk API. Ran `git diff --check`. D02 and D09 still require recorded review and operating evidence before public or live use. No VPS change, source-data transfer, image push or Git push was made.

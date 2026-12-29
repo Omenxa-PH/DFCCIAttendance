@@ -17,7 +17,7 @@ Run `npm test` and `npm run build`. Use `npm start` to serve the production-comp
 
 Open http://127.0.0.1:3040/kiosk when running on port 3040. Start check-in under **Services** to assign the occurrence, then select **Open kiosk**. **Open service kiosk** can switch to another already-open service. Opening through the workspace ends the current browser's staff session.
 
-**People → Issue QR card** creates a web QR card for a registered profile and replaces any previous card. The kiosk accepts a camera scan or pasted web card code after confirmation. At the kiosk, **Find my name** shows limited, masked name suggestions after at least three characters. Select your suggestion or enter an exact name or person code, then confirm check-in without staff sign-in. A new visitor or member who explicitly chooses **Register and check in** receives a QR card and a check-in for the assigned open service. Web cards are specific to this review database. Android-issued cards and Android sync are outside this build.
+**Members → Issue QR card** creates a web QR card for a registered profile and replaces any previous card. The kiosk accepts a camera scan or pasted web card code after confirmation. At the kiosk, **Find my name** shows limited, masked name suggestions after at least three characters. Select your suggestion or enter an exact name or person code, then confirm check-in without staff sign-in. A new visitor or member who explicitly chooses **Register and check in** receives a QR card and a check-in for the assigned open service. Web cards are specific to this review database. Android-issued cards and Android sync are outside this build.
 
 ## Private server preview
 
@@ -48,7 +48,23 @@ A single HTTPS hostname can serve the preview when access is limited by a separa
 ```dotenv
 DFCCI_PREVIEW_ORIGIN=https://dfcci-church-attendance.omnexaph.com
 DFCCI_PREVIEW_USER=preview
+DFCCI_OFFICE_HTTPS_PREVIEW=1
 DFCCI_PREVIEW_PASSWORD=REPLACE_WITH_A_RANDOM_PASSWORD
 ```
 
-Use `openssl rand -hex 24` to generate the password and keep the file private. The HTTPS origin has no trailing slash. The Caddy site can use `reverse_proxy 127.0.0.1:3000` with Caddy's normal forwarded headers. Keep the Compose binding on loopback. Rebuild with `docker compose up -d --build --wait`. The browser prompt uses the preview credentials, and the in-app staff passphrase continues to protect staff tools. The SSH tunnel still works. Use synthetic records for this preview. Public production access remains subject to D09.
+Use `openssl rand -hex 24` to generate the password and keep the file private. The HTTPS origin has no trailing slash. The Caddy site can use `reverse_proxy 127.0.0.1:3001` with Caddy's normal forwarded headers. Keep the Compose binding on loopback. Rebuild with `docker compose up -d --build --wait`. The browser prompt uses the preview credentials, and the in-app staff passphrase continues to protect staff tools. The SSH tunnel still works. Use synthetic records for this preview. Public production access remains subject to D09.
+
+### Update the existing VPS preview
+
+From `/var/www/dfcci-attendance`, keep the existing private `.env` and persistent Compose volume. Add or update `DFCCI_OFFICE_HTTPS_PREVIEW=1` in `.env` to allow the office on the password-protected HTTPS origin. Use an approved preview release commit. The deployment does not transfer the local SQLite database or its credentials.
+
+```sh
+cd /var/www/dfcci-attendance
+git pull --ff-only origin main
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose ps
+curl -fsS 'http://127.0.0.1:3001/api/attendance?kiosk=1'
+```
+
+Open the HTTPS domain, enter the browser preview credentials, and sign in with the VPS staff account. Staff can schedule and open a service, then test member registration and kiosk check-in with synthetic records. Check that a request with no preview credentials receives HTTP 401 and that the Office API also requires a staff session. Public and live use still require D02 and D09.

@@ -42,3 +42,10 @@ export function previewRejection(status) {
     { status, headers },
   );
 }
+
+
+export function officePreviewAllowed(access, env = process.env) {
+  if (access.status || !access.origin) return false;
+  return access.origin.startsWith('http://') ||
+    (env.DFCCI_OFFICE_HTTPS_PREVIEW === '1' && access.origin === env.DFCCI_PREVIEW_ORIGIN);
+}

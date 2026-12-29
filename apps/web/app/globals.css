@@ -108,3 +108,12 @@ button:disabled{cursor:default;opacity:.6}
 .button-link:hover{background:var(--sky)}
 .suggestions{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .suggestions button{width:100%;display:flex;justify-content:space-between;gap:12px;text-align:left;border-radius:9px}
+.office-entry{padding-top:42px}
+.office-entry .button-link{margin-top:16px}
+.office-form,.office-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.office .panel form,.office .panel .inline-form{margin:12px 0 18px}
+.office-grid>.panel{margin:0}
+.office fieldset{border:1px solid var(--line);border-radius:12px;padding:12px;max-height:280px;overflow:auto}
+@media(max-width:650px){.office-form,.office-grid{grid-template-columns:1fr}}
+.sidebar .office-link{color:white;display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:8px 16px;border-radius:10px;font-weight:700;text-decoration:none}
+.sidebar .office-link:hover{background:#253554}

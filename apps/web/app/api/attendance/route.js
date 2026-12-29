@@ -1,22 +1,11 @@
-import { mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
 import QRCode from 'qrcode';
 import { previewAccess, previewRejection } from '../../../lib/preview-access.mjs';
-import { createCardToken, createStore, InputError } from '../../../lib/store.mjs';
+import { createCardToken, InputError } from '../../../lib/store.mjs';
+
+import { reviewStore, sessionName } from '../../../lib/review-store.mjs';
 
 export const runtime = 'nodejs';
-const sessionName = 'oneflock_web';
 const attempts = new Map();
-let store;
-
-function database() {
-  if (!store) {
-    const directory = resolve(process.env.ONEFLOCK_REVIEW_DATA ?? '.local');
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    store = createStore(resolve(directory, 'attendance.sqlite'));
-  }
-  return store;
-}
 
 function reply(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -52,7 +41,7 @@ export function GET(request) {
   try {
     const access = previewAccess(request.headers);
     if (access.status) return previewRejection(access.status);
-    const db = database();
+    const db = reviewStore();
     if (request.nextUrl.searchParams.get('kiosk') === '1') return reply(db.kioskInfo());
     return reply(state(db, token(request)));
   } catch (error) {
@@ -72,7 +61,7 @@ export async function POST(request) {
     let input;
     try { input = JSON.parse(raw); } catch { throw new InputError('Invalid request.'); }
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new InputError('Invalid request.');
-    const db = database();
+    const db = reviewStore();
     const current = token(request);
     if (input.action === 'setup' || input.action === 'login') {
       const minute = Math.floor(Date.now() / 60_000);
