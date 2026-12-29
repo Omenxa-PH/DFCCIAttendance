@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!app/
+!app/**
+!lib/
+!lib/**
+!public/
+!public/**

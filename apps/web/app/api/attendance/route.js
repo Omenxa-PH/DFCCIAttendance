@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import QRCode from 'qrcode';
-import { createStore, InputError } from '../../../lib/store.mjs';
+import { createCardToken, createStore, InputError } from '../../../lib/store.mjs';
 
 export const runtime = 'nodejs';
 const sessionName = 'oneflock_web';
@@ -66,7 +66,7 @@ export async function POST(request) {
   try {
     checkLocal(request);
     if (request.headers.get('origin') !== `http://${request.headers.get('host')}`) {
-      throw new InputError('Open OneFlock here before saving.', 403);
+      throw new InputError('Open the attendance workspace before saving.', 403);
     }
     const raw = await request.text();
     if (raw.length > 4096) throw new InputError('The request is too large.', 413);
@@ -89,9 +89,21 @@ export async function POST(request) {
     if (input.action === 'kiosk.checkIn') {
       return reply({ message: db.kioskCheckIn(id(input.serviceId), input.token) });
     }
+    if (input.action === 'kiosk.find') {
+      db.kioskFind(id(input.serviceId), input.query);
+      return reply({ matched: true });
+    }
+    if (input.action === 'kiosk.suggest') {
+      return reply({ suggestions: db.kioskSuggestions(id(input.serviceId), input.query) });
+    }
+    if (input.action === 'kiosk.searchCheckIn') {
+      return reply({ message: db.kioskSearchCheckIn(id(input.serviceId), input.query, input.selection) });
+    }
     if (input.action === 'kiosk.register') {
-      db.kioskRegister(id(input.serviceId), input);
-      return reply({ message: 'Registration saved.' });
+      const code = createCardToken();
+      const image = await QRCode.toDataURL(code, { width: 320 });
+      db.kioskRegister(id(input.serviceId), input, code);
+      return reply({ message: 'Registration and attendance saved.', card: { code, image } });
     }
     if (input.action === 'kiosk.staffSignIn') {
       db.logout(current);

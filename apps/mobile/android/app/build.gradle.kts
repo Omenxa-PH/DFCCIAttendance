@@ -29,7 +29,7 @@ android {
         if (openEvaluation) androidResources.noCompress += listOf("onnx", "tflite")
         buildTypes.getByName("debug") {
             applicationIdSuffix = ".rehearsal"
-            manifestPlaceholders["appLabel"] = "OneFlock Private Rehearsal"
+            manifestPlaceholders["appLabel"] = "DFCCI Face Evaluation"
         }
         sourceSets.getByName("debug") {
             java.srcDir(rehearsalSources)
@@ -51,7 +51,7 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.omnexa.oneflock"
-        manifestPlaceholders["appLabel"] = "OneFlock"
+        manifestPlaceholders["appLabel"] = "DFCCI Attendance"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

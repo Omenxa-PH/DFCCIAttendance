@@ -126,6 +126,30 @@ Ran `npm install`, `npm test` and `npm run build` under Node 26. The repository 
 
 D09 and the managed contracts remain open. The next phase for a shared online release is the scoped managed backend and Android device pairing/sync in a review environment, followed by the import and hosting decisions.
 
+## Browser kiosk
+
+Added a public `/kiosk` route with the DFCCI welcome, QR confirmation, registration and staff sign-in for private lookup. Opening a service assigns it to the kiosk and opening kiosk from the workspace ends the browser's staff session. The review database stores one kiosk assignment and digests of replaceable web QR tokens. Public endpoints only expose the selected in-window service, confirmed QR attendance and profile creation. Registration writes no attendance.
+
+Changed the public Next.js page, staff navigation and card issuance, styles, route handler, store, tests and README. Added QR generation and ZXing decoding. `npm test` passed two tests including assigned-service scope, expiry, stale cards and duplicate prevention. `npm run build` passed. Chrome testing with a synthetic webcam QR video verified public entry, auth handoff, card issuance, QR decode, confirmed attendance, repeated check-in, public registration and compact layout. A physical webcam was not used. Restarted the local review server and verified HTTP 200 at `http://127.0.0.1:3040/kiosk`. Hosting, Android QR interoperability and managed sync remain pending D09.
+
+## Web kiosk lookup and register-and-check-in
+
+The requester asked to remove staff sign-in from kiosk name search and display a QR card while automatically recording attendance on kiosk registration. **Find my name** now accepts an exact full name or person code, provides no directory or search results, and requires explicit confirmation for the displayed open service. Ambiguous names direct the visitor to use a code or ask for help. **Register and check in** requires explicit combined agreement and atomically stores a profile, its attendance and the digest of the new QR card. The receipt shows the downloadable card until the kiosk resets. Private staff directory registration still creates a profile independently. No app schema, existing service window or production deployment changed.
+
+Updated the web kiosk, route handler, store, tests and README. Ran `npm test` (two tests passed) and `npm run build`. Chrome testing on temporary synthetic data verified no-login exact lookup and confirmation, registration with a QR receipt, replay deduplication, synthetic webcam scanning and authenticated staff exit. Restarted the local review server at port 3040 with the same account database and verified its public kiosk API. No real records were created in testing. Managed hosting and Android compatibility remain pending.
+
+## DFCCI branding and name suggestions
+
+The requester asked to remove the visible OneFlock wordmark and show name suggestions. Web and Android welcome and staff headers now show DFCCI alone, and the Android launcher label and browser title read DFCCI Attendance. The public web kiosk offers up to five masked name-prefix suggestions and still accepts an exact name or code. A short-lived service-bound selection reference is revalidated on confirmation. Staff-assisted Android search shows scoped name/code matches as the volunteer types and preserves explicit confirmation. Ambiguous or broad public queries use exact code entry. No schema, sync contract, service windows or data changed.
+
+Updated the web kiosk, shared styles, route handler, store and tests, and the Android brand, staff search, app label and tests. `npm test` passed two tests, `npm run build` passed, and Chrome verified masked selection, confirmation, QR registration receipt and the compact kiosk flow with synthetic records. Restarted the local review server and confirmed its kiosk returns HTTP 200. Android formatting and analysis passed, the full suite passed 18 tests, and the updated focused workspace suite passed six tests including typing into staff search. Built and signature-verified the [DFCCI Android APK](../apps/mobile/build/dfcci-name-search/dfcci-attendance.apk), SHA-256 `6afdffc27c580cb2d0cbad8c81a000f95c1c4f6ac2f1f20a16f28ac2b0ceed91`, and verified its launcher label. No phone installation or device integration run was performed. T07 and T17 have incremental host evidence. Next task is phone review of the updated build.
+
+## Private server deployment preparation
+
+The requester identified an SSH server and suggested the administrator accounts. The saved SSH alias resolved to a different host, so subsequent checks targeted the supplied host and port directly. Verified its known host key and attempted noninteractive SSH with the default identities and the existing deployment identity. Both account names returned permission denied. No remote files, services or firewall settings changed.
+
+Prepared the DFCCI private preview Dockerfile, build-context allowlist, loopback Compose configuration and server notes. Built and tested the Linux amd64 image with `docker build`, validated Compose, verified health and ran the synthetic Chrome kiosk workflow against a disposable container and volume. Removed the test container and volume. The [source bundle](../apps/web/.release/dfcci-attendance-preview.tar.gz) excludes the local database, build cache and credentials. SHA-256 is `81cea58d5220a1b58e706267fa6a0f751b19836b7e98596c6775d85e33ac9c78`. Deployment is blocked on accepted SSH access for one account. The private preview uses a fresh review volume and SSH forwarding. Public production hosting and real records remain subject to D09.
+
 ## Phase 05 feasibility archive
 
 Phase 04 was accepted and the requester authorized Phase 05. The [feasibility record](phase05-feasibility.md) covers candidate provenance, preprocessing, runtime evidence and the device protocol. Added the isolated ONNX tensor probe in tools/phase05 and recorded the phase authorization. Application code and database schemas were unaffected.
@@ -302,3 +326,15 @@ The initial folder contained only [OneFlock Development Blueprint 1.0](../OneFlo
 ## Third revised-build participant run
 
 Recorded the qualitative third set in the evaluation checklist. The requester clarified that the revised-build runs involved different adults. Genuine similarity and print spoof response were lower in this participant run than in prior runs, while identity separation persisted and replay remained strongly flagged. Within-person repeatability remains unmeasured. No application change or device verification was performed. Individual scores were not stored. T25–T31 and D08 remain open.
+
+## Local web administrator recovery
+
+On request, reset the existing loopback OneFlock Web administrator using a transactional local SQLite update and the application's existing verifier format. Invalidated web sessions, verified authentication through the application store and signed out the verification session. Confirmed unchanged counts for profiles, services, attendance, reversals, QR cards and the kiosk assignment. Stored the new sign-in details in a user-only file outside the repository. No phone credentials, source code or deployment changed.
+
+## Repair of an unassigned open web service
+
+The requester reported an open service that was absent from the web kiosk. Read-only SQLite inspection and the public kiosk API confirmed one service in its open window with no kiosk assignment. Used the existing local web store assignment operation and verified that the public kiosk API returned the assigned service. No attendance, profile, service time or service status changed. No deployment was performed.
+
+## VPS Compose configuration
+
+Added the requested root `compose.yaml` for the DFCCI private preview. Validated it with `docker compose -f compose.yaml config --quiet` and inspected the resolved project name, loopback port and persistent data mount. No container was started and no VPS deployment was performed.

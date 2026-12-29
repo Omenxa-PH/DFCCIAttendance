@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -251,7 +253,7 @@ class _AttendancePageState extends State<AttendancePage> {
     if (method == AttendanceMethod.qr) {
       if (!await _confirm(
             'Scan QR code',
-            'OneFlock uses the camera to read the card. A volunteer can also check in by name.',
+            'The camera reads the card. A volunteer can also check in by name.',
             'Open QR scanner',
           ) ||
           !mounted) {
@@ -264,40 +266,20 @@ class _AttendancePageState extends State<AttendancePage> {
       if (!mounted || token == null) return null;
       person = await _attendance.people.resolveQr(_session, token);
     } else {
-      final query = await showDialog<String>(
+      person = await showDialog<PeopleData>(
         context: context,
-        builder: (_) => const _TextPrompt(
-          title: 'Find an attendee',
-          label: 'Name or person code',
+        builder: (_) => _AttendeeSearch(
+          search: (query) async =>
+              (await _attendance.people.search(_session, query))
+                  .where(
+                    (person) =>
+                        person.active && person.campusId == _session.campusId,
+                  )
+                  .take(8)
+                  .toList(),
         ),
       );
-      if (!mounted || query == null || query.trim().isEmpty) return null;
-      final matches = (await _attendance.people.search(_session, query))
-          .where(
-            (person) => person.active && person.campusId == _session.campusId,
-          )
-          .toList();
-      if (!mounted) return null;
-      if (matches.isNotEmpty) {
-        person = await showDialog<PeopleData>(
-          context: context,
-          builder: (context) => SimpleDialog(
-            title: const Text('Privately verify the attendee'),
-            children: [
-              for (final match in matches)
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(context, match),
-                  child: Text('${match.name} · ${match.code}'),
-                ),
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-            ],
-          ),
-        );
-        if (person == null) return null;
-      }
+      if (person == null) return null;
     }
     if (!mounted) return null;
     if (person == null) {
@@ -777,6 +759,103 @@ class _AttendancePageState extends State<AttendancePage> {
       ],
     );
   }
+}
+
+class _AttendeeSearch extends StatefulWidget {
+  const _AttendeeSearch({required this.search});
+
+  final Future<List<PeopleData>> Function(String) search;
+
+  @override
+  State<_AttendeeSearch> createState() => _AttendeeSearchState();
+}
+
+class _AttendeeSearchState extends State<_AttendeeSearch> {
+  Timer? _debounce;
+  var _revision = 0;
+  var _loading = false;
+  var _lookupStarted = false;
+  List<PeopleData> _matches = [];
+  String? _error;
+
+  void _changed(String raw) {
+    final query = raw.trim();
+    final revision = ++_revision;
+    _debounce?.cancel();
+    setState(() {
+      _matches = [];
+      _error = null;
+      _lookupStarted = query.length >= 2;
+      _loading = _lookupStarted;
+    });
+    if (!_lookupStarted) return;
+    _debounce = Timer(const Duration(milliseconds: 200), () async {
+      try {
+        final result = await widget.search(query);
+        if (mounted && revision == _revision) {
+          setState(() {
+            _matches = result;
+            _loading = false;
+          });
+        }
+      } catch (error) {
+        if (mounted && revision == _revision) {
+          setState(() {
+            _error = accessMessage(error);
+            _loading = false;
+          });
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Find an attendee'),
+    scrollable: true,
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            autofocus: true,
+            onChanged: _changed,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Name or person code',
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+          if (_loading)
+            const LinearProgressIndicator(semanticsLabel: 'Searching profiles'),
+          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
+          if (!_loading && _error == null && _lookupStarted && _matches.isEmpty)
+            const Text('No matching profiles.'),
+          for (final person in _matches)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('${person.name} · ${person.code}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(context, person),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+    ],
+  );
 }
 
 class _TextPrompt extends StatefulWidget {

@@ -1,8 +1,8 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'OneFlock · DFCCI',
-  description: 'OneFlock worship service attendance and church directory.',
+  title: 'DFCCI Attendance',
+  description: 'DFCCI worship service attendance and church directory.',
 };
 
 export default function RootLayout({ children }) {

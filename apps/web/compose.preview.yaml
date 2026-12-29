@@ -1,0 +1,19 @@
+name: dfcci-attendance-preview
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:${DFCCI_PREVIEW_PORT:-3040}:3000"
+    volumes:
+      - review-data:/var/lib/dfcci
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/attendance?kiosk=1').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+volumes:
+  review-data:

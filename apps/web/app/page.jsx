@@ -11,7 +11,7 @@ const defaultDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone, yea
 function Brand() {
   return <header className="masthead"><div className="brand">
     <img src="/door-mark.png" alt="" width="42" height="42" />
-    <strong>DFCCI</strong><span className="brand-divider" /><span className="wordmark">OneFlock</span>
+    <strong>DFCCI</strong>
   </div><span className="scope">Local web review</span></header>;
 }
 
@@ -26,6 +26,7 @@ function authentication(state, busy, submit) {
   return <main className="signin" id="workspace">
     <div>
       <Heading section="Church attendance" title={wording}>
+        <a href="/kiosk">Open public kiosk</a>
         {!state.configured && <p>Use synthetic profiles and services for this local review.</p>}
       </Heading>
       <form className="panel form" onSubmit={(event) => {
@@ -51,6 +52,7 @@ export default function OneFlock() {
   const [query, setQuery] = useState('');
   const [registration, setRegistration] = useState(false);
   const [reversing, setReversing] = useState(null);
+  const [card, setCard] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -58,7 +60,7 @@ export default function OneFlock() {
   async function refresh(signal) {
     const response = await fetch('/api/attendance', { signal, cache: 'no-store' });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error ?? 'OneFlock is unavailable.');
+    if (!response.ok) throw new Error(result.error ?? 'The attendance workspace is unavailable.');
     setData(result);
   }
 
@@ -85,6 +87,7 @@ export default function OneFlock() {
         throw new Error(result.error ?? 'The request could not finish.');
       }
       setData(result);
+      if (result.card) setCard(result.card);
       setMessage(result.message ?? '');
       if (payload.action === 'logout') {
         setTab('Overview');
@@ -92,6 +95,7 @@ export default function OneFlock() {
         setQuery('');
         setRegistration(false);
         setReversing(null);
+        setCard(null);
       }
       return true;
     } catch (cause) {
@@ -107,7 +111,13 @@ export default function OneFlock() {
     setError('');
     setMessage('');
     setReversing(null);
+    setCard(null);
     if (serviceId) setSelected(serviceId);
+  }
+
+  async function openKiosk(serviceId) {
+    if (serviceId && !await send({ action: 'assignKiosk', serviceId })) return;
+    if (await send({ action: 'logout' })) window.location.assign('/kiosk');
   }
 
   const feedback = <>
@@ -117,7 +127,7 @@ export default function OneFlock() {
   if (!data) return <div className="shell"><Brand /><main>{feedback}
     {error
       ? <button onClick={() => { setError(''); refresh().catch((cause) => setError(cause.message)); }}>Try again</button>
-      : <p role="status">Opening OneFlock…</p>}
+      : <p role="status">Opening the workspace…</p>}
   </main></div>;
   if (!data.authenticated) return <div className="shell"><Brand />{feedback}{authentication(data, busy, send)}</div>;
 
@@ -137,6 +147,7 @@ export default function OneFlock() {
           <button key={label} aria-current={tab === label ? 'page' : undefined} onClick={() => navigate(label)}>
             {label}<span aria-hidden="true">›</span>
           </button>)}</nav>
+        <button onClick={() => openKiosk()} disabled={busy}>Open kiosk <span aria-hidden="true">›</span></button>
         <button className="logout" disabled={busy} onClick={() => send({ action: 'logout' })}>Sign out</button>
       </aside>
       <main id="workspace" aria-busy={busy}>
@@ -151,7 +162,8 @@ export default function OneFlock() {
           <div className="overview">
             <article className="panel"><h2>{opened ? 'Open service' : 'Worship services'}</h2>
               {opened ? <><p className="service-name">{opened.name}</p><p>Check-in closes {dateTime.format(opened.closes_at)}</p>
-                <button className="primary" onClick={() => navigate('Attendance', opened.id)}>Go to check-in</button></>
+                <div className="actions"><button className="primary" onClick={() => navigate('Attendance', opened.id)}>Go to check-in</button>
+                  <button disabled={busy} onClick={() => openKiosk(opened.id)}>Open service kiosk</button></div></>
                 : <><p>No service is open for check-in.</p><button className="primary" onClick={() => navigate('Services')}>View services</button></>}
             </article>
             <img className="sunrise" src="/welcome-scene.png" alt="" width="1200" height="700" />
@@ -181,6 +193,7 @@ export default function OneFlock() {
               <div className="actions">
                 {item.state === 'Scheduled' && <button className="primary" disabled={busy}
                   onClick={async () => { if (await send({ action: 'open', serviceId: item.id })) navigate('Attendance', item.id); }}>Start check-in · 60 min</button>}
+                {serviceState(item) === 'Open' && <button disabled={busy} onClick={() => openKiosk(item.id)}>Open service kiosk</button>}
                 {item.state === 'Open' && <button disabled={busy} onClick={() => send({ action: 'close', serviceId: item.id })}>Close check-in</button>}
                 <button disabled={busy} onClick={() => navigate('Attendance', item.id)}>View attendance</button>
               </div>
@@ -205,8 +218,13 @@ export default function OneFlock() {
               <label className="checkbox"><input type="checkbox" name="agreed" required />The person agreed to register</label>
               <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
             </form>}
+            {card && <div className="panel"><h2>Web QR card</h2>
+              <img className="card-image" src={card.image} width="220" height="220" alt="QR check-in card" />
+              <p className="card-code">{card.code}</p>
+              <button onClick={() => setCard(null)}>Close card</button>
+            </div>}
             <label className="search">Search by name or code<input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-            <ul className="rows">{peopleFiltered.map((person) => <li key={person.id}><strong>{person.name}</strong><span>{person.code}</span><span className="state">{person.kind}</span></li>)}</ul>
+            <ul className="rows">{peopleFiltered.map((person) => <li key={person.id}><strong>{person.name}</strong><span>{person.code}</span><span className="state">{person.kind}</span><button disabled={busy} onClick={() => send({ action: 'issueCard', personId: person.id })}>Issue QR card</button></li>)}</ul>
             {peopleFiltered.length === 0 && <p>{query ? 'No matching people.' : 'No people registered yet.'}</p>}
           </section>
         </>}

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const hour = 3_600_000;
+export const createCardToken = () => 'ofw1.' + randomBytes(32).toString('base64url');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 export class InputError extends Error {
@@ -20,6 +21,7 @@ function text(value, label, max = 100) {
 
 export function createStore(path, clock = Date.now) {
   const db = new DatabaseSync(path);
+  const suggestions = new Map();
   db.exec(`
     PRAGMA foreign_keys=ON;
     PRAGMA journal_mode=WAL;
@@ -129,10 +131,10 @@ export function createStore(path, clock = Date.now) {
     if (!['Member','Visitor'].includes(input.kind) || input.agreed !== true) {
       throw new InputError('Choose a profile type and confirm registration agreement.');
     }
-    if (db.prepare('INSERT INTO people(name,code,kind) VALUES(?,?,?) ON CONFLICT(code) DO NOTHING')
-      .run(name, code, input.kind).changes === 0) {
-      throw new InputError('That code is already registered.', 409);
-    }
+    const result = db.prepare('INSERT INTO people(name,code,kind) VALUES(?,?,?) ON CONFLICT(code) DO NOTHING')
+      .run(name, code, input.kind);
+    if (result.changes === 0) throw new InputError('That code is already registered.', 409);
+    return result.lastInsertRowid;
   }
 
   function schedule(input) {
@@ -202,11 +204,10 @@ export function createStore(path, clock = Date.now) {
 
   const checkIn = (serviceId, personId) => atomic(() => saveAttendance(serviceId, personId));
 
-  function issueCard(personId) {
+  function issueCard(personId, token = createCardToken()) {
     if (!db.prepare('SELECT id FROM people WHERE id=?').get(personId)) {
       throw new InputError('Choose a registered person.', 404);
     }
-    const token = 'ofw1.' + randomBytes(32).toString('base64url');
     db.prepare('INSERT INTO qr_cards VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET digest=excluded.digest')
       .run(personId, digest(token));
     return token;
@@ -223,21 +224,82 @@ export function createStore(path, clock = Date.now) {
     });
   }
 
-  function kioskRegister(serviceId, input) {
-    atomic(() => {
+  function kioskPerson(query) {
+    const value = text(query, 'your full name or person code', 120);
+    const code = db.prepare('SELECT id FROM people WHERE code=?').get(value.toUpperCase());
+    if (code) return code.id;
+    const matches = db.prepare('SELECT id FROM people WHERE name=? COLLATE NOCASE LIMIT 2').all(value);
+    if (matches.length !== 1) {
+      throw new InputError('Use your exact full name or person code. If you need help, ask a volunteer.');
+    }
+    return matches[0].id;
+  }
+
+  function kioskFind(serviceId, query) {
+    requireKiosk(serviceId);
+    kioskPerson(query);
+  }
+
+  function kioskSuggestions(serviceId, query) {
+    requireKiosk(serviceId);
+    const prefix = typeof query === 'string' ? query.trim() : '';
+    if (Array.from(prefix).length < 3 || prefix.length > 120) return [];
+    const escaped = prefix.replace(/[!%_]/g, (character) => '!' + character);
+    const matches = db.prepare(`
+      SELECT id, name FROM people WHERE name LIKE ? ESCAPE '!' COLLATE NOCASE
+      ORDER BY name, code LIMIT 6
+    `).all(escaped + '%');
+    if (matches.length > 5) return [];
+    const items = matches.map((record) => {
+      const last = record.name.trim().split(/\s+/).at(-1);
+      const leading = record.name.slice(0, prefix.length);
+      const label = leading.length >= record.name.length ? leading : `${leading}… · ${Array.from(last)[0]}.`;
+      return { id: record.id, label };
+    });
+    const labels = new Map();
+    for (const { label } of items) labels.set(label, (labels.get(label) ?? 0) + 1);
+    const now = clock();
+    for (const [key, entry] of suggestions) {
+      if (entry.expires <= now) suggestions.delete(key);
+    }
+    return items.filter(({ label }) => labels.get(label) === 1).map(({ id, label }) => {
+      while (suggestions.size >= 512) suggestions.delete(suggestions.keys().next().value);
+      const key = randomBytes(18).toString('base64url');
+      suggestions.set(key, { serviceId, personId: id, expires: now + 60_000 });
+      return { key, label };
+    });
+  }
+
+  function kioskSearchCheckIn(serviceId, query, selection) {
+    return atomic(() => {
+      requireKiosk(serviceId);
+      if (selection == null) return saveAttendance(serviceId, kioskPerson(query));
+      const candidate = suggestions.get(selection);
+      if (!candidate || candidate.serviceId !== serviceId || candidate.expires <= clock()) {
+        throw new InputError('That suggestion expired. Search for your name again.', 409);
+      }
+      return saveAttendance(serviceId, candidate.personId);
+    });
+  }
+
+  function kioskRegister(serviceId, input, token = createCardToken()) {
+    return atomic(() => {
       requireKiosk(serviceId);
       const name = text(input.name, 'a display name', 120);
       if (db.prepare('SELECT 1 FROM people WHERE name=? COLLATE NOCASE').get(name)) {
         throw new InputError('Ask a volunteer to complete registration.', 409);
       }
+      let personId;
       try {
-        register(input);
+        personId = register(input);
       } catch (error) {
         if (error instanceof InputError && error.status === 409) {
           throw new InputError('Ask a volunteer to complete registration.', 409);
         }
         throw error;
       }
+      saveAttendance(serviceId, personId);
+      return issueCard(personId, token);
     });
   }
 
@@ -268,5 +330,5 @@ export function createStore(path, clock = Date.now) {
     };
   }
 
-  return { configured, setup, login, authenticated, logout, register, schedule, setState, checkIn, reverse, snapshot, kioskInfo, kioskCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+  return { configured, setup, login, authenticated, logout, register, schedule, setState, checkIn, reverse, snapshot, kioskInfo, kioskCheckIn, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
 }

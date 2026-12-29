@@ -145,7 +145,6 @@ void main() {
     await press(tester, 'Unlock');
 
     await enter(tester, 'Name or person code', 'KIOSK-01');
-    await press(tester, 'Continue');
     await press(tester, '$kioskName · KIOSK-01');
     await press(tester, 'Record attendance');
     await waitFor(tester, find.text('Your check-in was saved on this device.'));

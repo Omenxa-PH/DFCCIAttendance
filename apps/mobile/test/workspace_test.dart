@@ -165,6 +165,20 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.text('Name or person code'), findsOneWidget);
+        await LocalPeople(access).save(
+          session,
+          name: 'Attendance Tester',
+          code: 'AT-01',
+          kind: PersonKind.visitor,
+          active: true,
+          contact: '',
+          agreed: true,
+        );
+        await tester.enterText(find.byType(TextField).last, 'Att');
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+        expect(find.text('Attendance Tester · AT-01'), findsOneWidget);
+        expect(find.text('OneFlock'), findsNothing);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());

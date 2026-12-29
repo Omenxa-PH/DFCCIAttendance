@@ -140,7 +140,7 @@ class OneFlockBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'DFCCI OneFlock',
+    label: 'DFCCI',
     excludeSemantics: true,
     child: FittedBox(
       fit: BoxFit.scaleDown,
@@ -156,16 +156,6 @@ class OneFlockBrand extends StatelessWidget {
               color: Color(0xff0b4892),
               fontWeight: FontWeight.w800,
             ),
-          ),
-          Container(
-            width: 1,
-            height: 25,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-            color: const Color(0xffe8961e),
-          ),
-          const Text(
-            'OneFlock',
-            style: TextStyle(fontFamily: 'Instrument Serif', fontSize: 28),
           ),
         ],
       ),

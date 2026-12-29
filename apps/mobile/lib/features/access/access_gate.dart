@@ -183,7 +183,7 @@ class _AccessGateState extends State<AccessGate> {
     if (router != null) {
       return MaterialApp.router(
         key: const ValueKey('staff'),
-        title: 'OneFlock',
+        title: 'DFCCI Attendance',
         theme: widget.theme,
         routerConfig: router,
         builder: (context, child) => Listener(
@@ -203,7 +203,7 @@ class _AccessGateState extends State<AccessGate> {
     if (kiosk != null) {
       return MaterialApp(
         key: ValueKey((_kioskView, _kioskSignIn)),
-        title: 'OneFlock',
+        title: 'DFCCI Attendance',
         theme: widget.theme,
         home: _kioskSignIn
             ? AccessForm(
@@ -231,7 +231,7 @@ class _AccessGateState extends State<AccessGate> {
     }
     return MaterialApp(
       key: ValueKey(('locked', _kioskSignIn)),
-      title: 'OneFlock',
+      title: 'DFCCI Attendance',
       theme: widget.theme,
       home: FutureBuilder(
         future: _entry,
