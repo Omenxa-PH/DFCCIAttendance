@@ -432,3 +432,11 @@ Ran `npm test` with 12 passing tests, `npm run build`, and `git diff --check`. O
 Added Nodemailer with a pinned version, Gmail TLS transport, private Compose configuration, a generic email request response and a same-origin recovery link. Links are scoped to the operator-configured inbox, hashed, throttled, single-use, and expire after 30 minutes. Updated [ADR-0012](decisions/ADR-0012-staff-recovery.md) and the web README. No Gmail account, SMTP secret, or real recipient was supplied or used.
 
 Ran `npm test` with 14 passing tests, `npm run build`, `docker compose config --quiet` and `git diff --check`. Verified message generation using a non-network mail transport. A browser test initially exposed same-tab fragment handling and stale recovery form mode. Fixed both and verified email request feedback, same-tab opening, fragment cleanup, passphrase reset, session revocation and sign-in with synthetic data. Restarted local preview without SMTP credentials. Live delivery and any VPS deployment remain unverified.
+
+## VPS staff account reset utility
+
+Added `tools/reset-staff-account.sh` for authorized operators to reset the existing web staff username and passphrase from the VPS checkout. Prompts without echoing the passphrase, sends credentials to the running app container over stdin, and atomically replaces the existing verifier and revokes sessions and enabled recovery methods. No changes to preview credentials or church records. Ran `bash -n`, tested the embedded reset with disposable current and pre-recovery SQLite schemas, and ran `git diff --check`. No local or VPS account was reset.
+
+## DFCCI web favicon
+
+Set the shared Next.js layout favicon to the supplied church logo already served by the web app. Ran `npm run build` and `git diff --check`. Restarted the local preview and verified the generated icon link on the office, staff sign-in and kiosk routes and the JPEG response. No records, contracts or VPS changes.
