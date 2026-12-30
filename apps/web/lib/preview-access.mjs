@@ -18,7 +18,7 @@ export function previewAccess(headers, env = process.env) {
   const configured = env.DFCCI_PREVIEW_ORIGIN;
   const username = env.DFCCI_PREVIEW_USER || 'preview';
   const password = env.DFCCI_PREVIEW_PASSWORD ?? '';
-  if (!configured || !/^[A-Za-z0-9._-]{1,64}$/.test(username) || password.length < 16) {
+  if (!configured || !/^[A-Za-z0-9._-]{1,64}$/.test(username) || password.length < 10) {
     return { status: 403 };
   }
   let origin;
