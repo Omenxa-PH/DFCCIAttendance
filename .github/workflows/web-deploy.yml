@@ -18,7 +18,6 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: MYVPS
     steps:
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
@@ -26,13 +25,14 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
           port: 22
           command_timeout: 25m
           script: |
             set -eu
-            cd /var/www/dfcci-attendance
+            git config --global --add safe.directory /var/www/dfcci-attendance/DFCCIAttendance
+            cd /var/www/dfcci-attendance/DFCCIAttendance
             git pull --ff-only origin main
+            chown -R administrator:administrator /var/www/dfcci-attendance/DFCCIAttendance
             docker compose config --quiet
             docker compose up -d --build --wait
             docker image prune -f
