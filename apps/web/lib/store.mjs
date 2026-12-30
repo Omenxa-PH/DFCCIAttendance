@@ -31,6 +31,13 @@ export function createStore(path, clock = Date.now) {
       id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL,
       salt TEXT NOT NULL, verifier TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS staff_recovery (
+      id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS staff_email_recovery (
+      id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL, address TEXT NOT NULL,
+      sent_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
     );
@@ -88,13 +95,17 @@ export function createStore(path, clock = Date.now) {
 
   const account = db.prepare('SELECT * FROM administrator WHERE id=1');
   const configured = () => Boolean(account.get());
-  function setup(username, passphrase) {
-    const login = text(username, 'a username', 64).toLowerCase();
+  function passwordVerifier(passphrase) {
     if (typeof passphrase !== 'string' || passphrase.length < 8 || passphrase.length > 256) {
       throw new InputError('Use a passphrase of 8 to 256 characters.');
     }
     const salt = randomBytes(32).toString('hex');
-    const verifier = scryptSync(passphrase, salt, 64).toString('hex');
+    return { salt, verifier:scryptSync(passphrase, salt, 64).toString('hex') };
+  }
+
+  function setup(username, passphrase) {
+    const login = text(username, 'a username', 64).toLowerCase();
+    const { salt, verifier } = passwordVerifier(passphrase);
     return atomic(() => {
       if (configured()) throw new InputError('Setup is already complete.', 409);
       db.prepare('INSERT INTO administrator VALUES (1, ?, ?, ?)').run(login, salt, verifier);
@@ -109,17 +120,73 @@ export function createStore(path, clock = Date.now) {
     return token;
   }
 
+  function verifyPassphrase(row, passphrase) {
+    if (typeof passphrase !== 'string' || passphrase.length > 256) return false;
+    const presented = scryptSync(passphrase, row?.salt ?? 'oneflock-local', 64);
+    return Boolean(row && timingSafeEqual(presented, Buffer.from(row.verifier, 'hex')));
+  }
+
   function login(username, passphrase) {
     const row = account.get();
-    if (typeof passphrase !== 'string' || passphrase.length > 256) {
-      throw new InputError('Check your username and passphrase.', 401);
-    }
-    const presented = scryptSync(passphrase, row?.salt ?? 'oneflock-local', 64);
-    if (!row || !timingSafeEqual(presented, Buffer.from(row.verifier, 'hex')) ||
+    if (!verifyPassphrase(row, passphrase) ||
         typeof username !== 'string' || row.username !== username.trim().toLowerCase()) {
       throw new InputError('Check your username and passphrase.', 401);
     }
     return issueSession();
+  }
+
+  function createRecoveryCode(passphrase) {
+    return atomic(() => {
+      const row = account.get();
+      if (!verifyPassphrase(row, passphrase)) throw new InputError('Check your current passphrase.', 401);
+      const code = 'dfcci-' + randomBytes(24).toString('base64url');
+      db.prepare('INSERT INTO staff_recovery VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET digest=excluded.digest')
+        .run(digest(code));
+      return { code, username:row.username };
+    });
+  }
+
+  function issueEmailRecovery(address) {
+    return atomic(() => {
+      const now = clock();
+      const existing = db.prepare('SELECT sent_at FROM staff_email_recovery WHERE id=1').get();
+      if (!configured() || (existing && now - existing.sent_at < 60_000)) return null;
+      const code = 'dfcci-email-' + randomBytes(24).toString('base64url');
+      db.prepare(`
+        INSERT INTO staff_email_recovery VALUES (1, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET digest=excluded.digest, address=excluded.address,
+          sent_at=excluded.sent_at, expires_at=excluded.expires_at
+      `).run(digest(code), address, now, now + 30 * 60_000);
+      return code;
+    });
+  }
+
+  function recoverStaff(code, newPassphrase, recoveryAddress) {
+    return atomic(() => {
+      const value = typeof code === 'string' ? code.trim() : '';
+      const fromEmail = /^dfcci-email-[A-Za-z0-9_-]{32}$/.test(value);
+      const fromCode = /^dfcci-[A-Za-z0-9_-]{32}$/.test(value);
+      const recovery = fromEmail
+        ? db.prepare('SELECT digest,address,expires_at FROM staff_email_recovery WHERE id=1').get()
+        : db.prepare('SELECT digest FROM staff_recovery WHERE id=1').get();
+      const accepted = (fromCode || fromEmail) &&
+        timingSafeEqual(Buffer.from(digest(value), 'hex'), Buffer.from(recovery?.digest ?? '0'.repeat(64), 'hex'));
+      const row = account.get();
+      if (!recovery || !accepted || !row ||
+          (fromEmail && (recovery.address !== recoveryAddress || recovery.expires_at <= clock()))) {
+        throw new InputError('The recovery code or email link is invalid, expired, or already used.', 401);
+      }
+      if (newPassphrase !== undefined) {
+        const { salt, verifier } = passwordVerifier(newPassphrase);
+        db.prepare('UPDATE administrator SET salt=?, verifier=? WHERE id=1').run(salt, verifier);
+        db.exec('DELETE FROM sessions; DELETE FROM staff_recovery; DELETE FROM staff_email_recovery');
+      } else if (fromEmail) {
+        db.exec('DELETE FROM staff_email_recovery WHERE id=1');
+      } else {
+        db.exec('DELETE FROM staff_recovery WHERE id=1');
+      }
+      return row.username;
+    });
   }
 
   function authenticated(token) {
@@ -408,5 +475,5 @@ export function createStore(path, clock = Date.now) {
     };
   }
 
-  return { configured, setup, login, authenticated, logout, register, schedule, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
 }

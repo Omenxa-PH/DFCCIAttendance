@@ -167,7 +167,7 @@ export default function Kiosk() {
   const canCheckIn = Boolean(service);
   return <div className="shell">
     <header className="masthead">
-      <div className="brand"><img src="/door-mark.png" alt="" width="42" height="42" /><strong>DFCCI</strong>
+      <div className="brand"><img src="/dfcci-logo.jpg" alt="" width="56" height="56" /><strong>DFCCI</strong>
         </div>
       <button onClick={() => perform('kiosk.staffSignIn')} disabled={busy}>Staff sign-in</button>
     </header>
@@ -180,7 +180,7 @@ export default function Kiosk() {
           {service === null && <p>No service is open for kiosk check-in.</p>}
           {service === undefined && <p role="status">Checking for an open service…</p>}
         </header>
-        <img className="sunrise" src="/welcome-scene.png" alt="" width="1200" height="700" />
+        <img className="church-visual" src="/dfcci-church.jpg" alt="Front of the DFCCI church" width="476" height="360" />
       </div>
 
       {error && <p className="notice error" role="alert">{error}</p>}

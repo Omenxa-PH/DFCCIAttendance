@@ -1,0 +1,38 @@
+name: Deploy Next.js to VPS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/web/**'
+      - 'compose.yaml'
+      - '.github/workflows/web-deploy.yml'
+
+permissions: {}
+
+concurrency:
+  group: dfcci-web-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: MYVPS
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          port: 22
+          command_timeout: 25m
+          script: |
+            set -eu
+            cd /var/www/dfcci-attendance
+            git pull --ff-only origin main
+            docker compose config --quiet
+            docker compose up -d --build --wait
+            docker image prune -f

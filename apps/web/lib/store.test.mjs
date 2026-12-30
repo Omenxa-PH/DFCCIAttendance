@@ -83,3 +83,50 @@ test('public kiosk is scoped to an assigned open service and an opaque card', ()
     store.close();
   }
 });
+
+test('staff recovery codes rotate, reveal the username once, and reset passphrases without retaining sessions', () => {
+  const store = createStore(':memory:');
+  try {
+    const session = store.setup('recovery-demo', 'synthetic original passphrase');
+    assert.throws(() => store.createRecoveryCode('incorrect passphrase'), /current passphrase/);
+    const oldCode = store.createRecoveryCode('synthetic original passphrase').code;
+    const usernameCode = store.createRecoveryCode('synthetic original passphrase').code;
+    assert.throws(() => store.recoverStaff(oldCode), /invalid, expired, or already used/);
+    assert.equal(store.recoverStaff(usernameCode), 'recovery-demo');
+    assert.throws(() => store.recoverStaff(usernameCode), /already used/);
+    assert.equal(store.authenticated(session), true);
+    const resetCode = store.createRecoveryCode('synthetic original passphrase').code;
+    const office = store.office();
+    assert.throws(() => store.recoverStaff(resetCode, 'short'), /8 to 256/);
+    assert.equal(store.recoverStaff(resetCode, 'synthetic replacement passphrase'), 'recovery-demo');
+    assert.equal(store.authenticated(session), false);
+    assert.throws(() => store.login('recovery-demo', 'synthetic original passphrase'), /Check your username/);
+    assert.equal(store.authenticated(store.login('recovery-demo', 'synthetic replacement passphrase')), true);
+    assert.throws(() => store.recoverStaff(resetCode), /already used/);
+    assert.deepEqual(store.office(), office);
+  } finally {
+    store.close();
+  }
+});
+
+test('email recovery links expire, are scoped to the configured address, and work once', () => {
+  let now = Date.parse('2026-12-30T01:00:00Z');
+  const store = createStore(':memory:', () => now);
+  const address = 'staff@example.test';
+  try {
+    const session = store.setup('email-demo', 'synthetic initial passphrase');
+    const initial = store.issueEmailRecovery(address);
+    assert.equal(store.issueEmailRecovery(address), null);
+    assert.throws(() => store.recoverStaff(initial, undefined, 'other@example.test'), /invalid/);
+    now += 30 * 60_000;
+    assert.throws(() => store.recoverStaff(initial, undefined, address), /expired/);
+    const emailCode = store.issueEmailRecovery(address);
+    const offlineCode = store.createRecoveryCode('synthetic initial passphrase').code;
+    assert.equal(store.recoverStaff(emailCode, 'synthetic updated passphrase', address), 'email-demo');
+    assert.equal(store.authenticated(session), false);
+    assert.throws(() => store.recoverStaff(emailCode, undefined, address), /already used/);
+    assert.throws(() => store.recoverStaff(offlineCode), /already used/);
+  } finally {
+    store.close();
+  }
+});

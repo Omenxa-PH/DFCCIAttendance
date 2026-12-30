@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AttendancePanel, ServicesPanel } from './service-panels.jsx';
+import { StaffRecovery } from './staff-recovery.jsx';
 import { LeadPanel } from './lead-panel.jsx';
 import { matchesLead, normalizeLead } from '../../lib/lead.mjs';
 import { validateBackup } from '../../lib/talisay.mjs';
@@ -254,8 +255,8 @@ export default function TalisayOffice() {
   </div>;
 
   return <div className="shell office">
-    <header className="masthead"><div className="brand"><img src="/door-mark.png" alt="" width="42" height="42" /><strong>DFCCI Office</strong></div>
-      <div className="actions"><a className="button-link" href="/kiosk">Open kiosk</a><button disabled={busy} onClick={() => attendanceAction({ action:'logout' })}>Sign out</button></div>
+    <header className="masthead"><div className="brand"><img src="/dfcci-logo.jpg" alt="" width="56" height="56" /><strong>DFCCI Office</strong></div>
+      <div className="actions"><a className="button-link" href="/kiosk">Open kiosk</a><StaffRecovery /><button disabled={busy} onClick={() => attendanceAction({ action:'logout' })}>Sign out</button></div>
     </header>
     <div className="layout">
       <aside className="sidebar"><nav aria-label="DFCCI Office">

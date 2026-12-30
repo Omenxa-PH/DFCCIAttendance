@@ -412,3 +412,23 @@ Removed the Members search, filter controls, result count and clear action as re
 ## LEAD tracker action alignment
 
 Aligned the add-progress input and button on the same baseline with equal control heights, stacked them for very narrow screens, and gave Remove from LEAD a separate row. Changed only the tracker JSX and shared stylesheet. Ran `npm test` with 11 passing tests, `npm run build`, and `git diff --check`. Verified the rendered positions at 320, 390 and 1024 pixels in Chromium on the restarted local build. No records, contracts or release gates changed.
+
+## DFCCI web branding assets
+
+Used the requester-supplied logo for the staff, office and kiosk headers and the supplied church photo as the main image on sign-in and kiosk. Added the two original JPG assets and updated the three web pages and shared stylesheet. Ran `npm test` with 11 passing tests, `npm run build`, and `git diff --check`. Restarted the local build and verified image decoding and layout at phone and desktop widths in Chromium. No data, contracts or deployment changed.
+
+## Web deployment workflow
+
+Added `.github/workflows/web-deploy.yml` for web-related pushes to main using the MYVPS environment and the existing VPS checkout. The job validates Compose, waits for the container health check and prunes dangling images after a successful rebuild. The web README documents its environment secrets and checkout requirements. Verified YAML parsing and the remote script with Ruby Psych and `sh -n`. Ran `docker compose config --quiet` and `git diff --check`. No GitHub push, secret change or deployment ran. The first workflow run requires a configured MYVPS environment and a VPS checkout that can fast-forward. Live release gates remain open.
+
+## Web staff username and passphrase recovery
+
+Added authenticated recovery code generation and a sign-in recovery form for username lookup or passphrase reset. Codes are hashed, single-use, and replaced on reissue. Reset revokes active web staff sessions. See [ADR-0012](decisions/ADR-0012-staff-recovery.md) for compatibility and restore handling. Updated the web store, attendance API, staff and office pages, stylesheet, README and store tests.
+
+Ran `npm test` with 12 passing tests, `npm run build`, and `git diff --check`. On a disposable Chromium session, verified signed-out code generation denial, authenticated generation, hidden code after close, reset, username prefill, reuse denial and successful new sign-in. Store tests also verified recovery code rotation, username-only recovery, session revocation and intact office data. These checks supplement S02 and T02. The local preview was restarted. No VPS deployment or live release gate change.
+
+## Optional Gmail recovery link
+
+Added Nodemailer with a pinned version, Gmail TLS transport, private Compose configuration, a generic email request response and a same-origin recovery link. Links are scoped to the operator-configured inbox, hashed, throttled, single-use, and expire after 30 minutes. Updated [ADR-0012](decisions/ADR-0012-staff-recovery.md) and the web README. No Gmail account, SMTP secret, or real recipient was supplied or used.
+
+Ran `npm test` with 14 passing tests, `npm run build`, `docker compose config --quiet` and `git diff --check`. Verified message generation using a non-network mail transport. A browser test initially exposed same-tab fragment handling and stale recovery form mode. Fixed both and verified email request feedback, same-tab opening, fragment cleanup, passphrase reset, session revocation and sign-in with synthetic data. Restarted local preview without SMTP credentials. Live delivery and any VPS deployment remain unverified.

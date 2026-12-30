@@ -1,7 +1,9 @@
+import { after } from 'next/server';
 import QRCode from 'qrcode';
 import { previewAccess, previewRejection } from '../../../lib/preview-access.mjs';
 import { createCardToken, InputError } from '../../../lib/store.mjs';
 
+import { recoveryMailConfig, sendRecoveryEmail } from '../../../lib/recovery-mail.mjs';
 import { reviewStore, sessionName } from '../../../lib/review-store.mjs';
 
 export const runtime = 'nodejs';
@@ -43,7 +45,7 @@ export function GET(request) {
     if (access.status) return previewRejection(access.status);
     const db = reviewStore();
     if (request.nextUrl.searchParams.get('kiosk') === '1') return reply(db.kioskInfo());
-    return reply(state(db, token(request)));
+    return reply({ ...state(db, token(request)), emailRecoveryEnabled: Boolean(recoveryMailConfig()) });
   } catch (error) {
     return failure(error);
   }
@@ -63,12 +65,37 @@ export async function POST(request) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new InputError('Invalid request.');
     const db = reviewStore();
     const current = token(request);
-    if (input.action === 'setup' || input.action === 'login') {
+    if (input.action === 'requestRecoveryEmail') {
+      const mail = recoveryMailConfig();
+      const address = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+      if (mail && address === mail.address) {
+        after(async () => {
+          try {
+            const code = db.issueEmailRecovery(address);
+            if (code) await sendRecoveryEmail(mail, access.origin, code);
+          } catch {
+            console.warn('Staff recovery email delivery failed.');
+          }
+        });
+      }
+      return reply({ message:'If that is the configured recovery address, a link will be sent.' });
+    }
+    if (['setup','login','recoverStaff','createRecoveryCode'].includes(input.action)) {
       const minute = Math.floor(Date.now() / 60_000);
       const count = (attempts.get(minute) ?? 0) + 1;
       attempts.clear();
       attempts.set(minute, count);
       if (count > 12) throw new InputError('Wait a minute before trying again.', 429);
+      if (input.action === 'createRecoveryCode') {
+        if (!db.authenticated(current)) throw new InputError('Sign in to continue.', 401);
+        return reply(db.createRecoveryCode(input.passphrase));
+      }
+      if (input.action === 'recoverStaff') {
+        const username = db.recoverStaff(input.code, input.newPassphrase, recoveryMailConfig()?.address);
+        const response = reply({ username });
+        if (input.newPassphrase !== undefined) setSession(response, sessionName, '', 0, access.origin);
+        return response;
+      }
       const session = db[input.action](input.username, input.passphrase);
       const response = reply(state(db, session));
       setSession(response, sessionName, session, 3600, access.origin);

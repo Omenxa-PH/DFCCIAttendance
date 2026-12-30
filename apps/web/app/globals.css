@@ -10,6 +10,7 @@ h2{font-size:2.1rem;line-height:1.1;margin-bottom:.7rem}
 p{color:var(--muted)}
 .shell{max-width:1240px;margin:auto;padding:0 clamp(18px,4vw,56px) 52px}
 .masthead{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:22px 0 20px;border-bottom:1px solid var(--line)}
+.brand img{flex:none;border-radius:8px}
 .brand{display:flex;align-items:center;gap:8px;color:var(--blue);font-size:1.5rem;white-space:nowrap}
 .scope{font-size:.85rem;color:var(--muted);text-align:right}
 .layout{display:grid;grid-template-columns:168px minmax(0,1fr);gap:34px;padding-top:34px}
@@ -24,7 +25,7 @@ p{color:var(--muted)}
 .marker{display:flex;align-items:center;gap:10px;margin-bottom:12px;color:var(--blue);font-weight:750;font-size:.79rem;letter-spacing:.12em;text-transform:uppercase}
 .marker::before{content:"";width:22px;height:2px;background:#d0101a}
 .signin{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center;padding:42px 0}
-.sunrise{display:block;width:100%;height:auto;border-radius:24px;outline:1px solid var(--gold);outline-offset:4px}
+.church-visual{display:block;width:100%;height:auto;border-radius:24px;outline:1px solid var(--gold);outline-offset:4px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
 .stats>div,.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:20px}
 .stats dt{color:var(--muted);font-size:.85rem;font-weight:680}
@@ -79,7 +80,7 @@ button:disabled{cursor:default;opacity:.6}
  .panel{padding:15px}
  .inline-form>*{flex:1 0 100%}
  .brand strong{font-size:1.15rem}
- .brand img{width:32px;height:32px}
+ .brand img{width:44px;height:44px}
 }
 @media(prefers-reduced-motion:reduce){button:active:not(:disabled){transform:none}}
 .public-kiosk{padding-top:34px}
@@ -148,3 +149,6 @@ button:disabled{cursor:default;opacity:.6}
 .lead-add-item input,.lead-add-item button{height:48px}
 .lead-enrollment-action{margin:14px 0}
 @media(max-width:340px){.lead-add-item{grid-template-columns:minmax(0,1fr)}.lead-add-item button{justify-self:start}}
+.staff-recovery{width:min(480px,calc(100% - 24px));max-height:calc(100% - 24px);color:var(--ink)}
+.staff-recovery::backdrop{background:#06142eba}
+.staff-recovery dd{margin:0 0 12px;overflow-wrap:anywhere}

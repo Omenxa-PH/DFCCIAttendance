@@ -68,3 +68,25 @@ curl -fsS 'http://127.0.0.1:3001/api/attendance?kiosk=1'
 ```
 
 Open the HTTPS domain, enter the browser preview credentials, and sign in with the VPS staff account. Staff can schedule and open a service, then test member registration and kiosk check-in with synthetic records. Check that a request with no preview credentials receives HTTP 401 and that the Office API also requires a staff session. Public and live use still require D02 and D09.
+
+### Deploy from GitHub Actions
+
+Create the GitHub Actions environment `MYVPS` and set its secrets `VPS_HOST`, `VPS_USER`, and `VPS_SSH_KEY`. The SSH user needs access to the existing checkout at `/var/www/dfcci-attendance`, permission to run Docker commands, and an authenticated way to fetch `origin/main` if the repository is private. Set `VPS_HOST_FINGERPRINT` to the verified SHA256 SSH host-key fingerprint for host verification. Keep the private key and the server's `.env` out of Git.
+
+The workflow runs on pushes to `main` that change the web app, Compose file, or workflow. It fast-forwards the checkout, waits for the rebuilt container to become healthy, then prunes dangling images. Make sure any previous patch applied directly on the VPS is reconciled before the first workflow run so Git can update the checkout cleanly.
+
+### Staff account recovery
+
+While signed in, open **Staff recovery**, confirm your current passphrase, and save the generated code in an approved password manager. Each new code replaces the previous one. From the staff sign-in screen, choose **Forgot username or passphrase?** and select the recovery task. The code works once. A passphrase reset signs existing staff sessions out. Sign in again and generate a fresh code. If a code was never saved or is unavailable, use authorized operator recovery.
+
+### Optional Gmail recovery links
+
+Set these server-side values in the private Compose `.env` and rebuild the web service.
+
+```dotenv
+DFCCI_GMAIL_USER=church-sender@gmail.com
+DFCCI_GMAIL_APP_PASSWORD=REPLACE_WITH_GOOGLE_APP_PASSWORD
+DFCCI_STAFF_RECOVERY_EMAIL=staff-inbox@example.com
+```
+
+Use a Gmail account with [2-Step Verification and an app password](https://support.google.com/accounts/answer/185833). The recovery inbox is the address staff enter on the sign-in page. It may differ from the sender. Confirm that the authorized staff administrator controls it. Use the intended browser address to request a link so it points back to the same workspace. The service sends through Gmail SMTP with TLS on port 465. The code-based flow is available without email configuration.
