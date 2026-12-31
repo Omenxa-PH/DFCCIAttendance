@@ -311,14 +311,18 @@ export function createStore(path, clock = Date.now) {
     return token;
   }
 
+  function kioskCardPerson(token) {
+    const card = typeof token === 'string' && /^ofw1\.[A-Za-z0-9_-]{43}$/.test(token)
+      ? db.prepare('SELECT person_id FROM qr_cards WHERE digest=?').get(digest(token))
+      : null;
+    if (!card) throw new InputError('We couldn’t use that QR card. Ask a volunteer.');
+    return card.person_id;
+  }
+
   function kioskCheckIn(serviceId, token, includeReceipt = false) {
     return atomic(() => {
       requireKiosk(serviceId);
-      const card = typeof token === 'string' && /^ofw1\.[A-Za-z0-9_-]{43}$/.test(token)
-        ? db.prepare('SELECT person_id FROM qr_cards WHERE digest=?').get(digest(token))
-        : null;
-      if (!card) throw new InputError('We couldn’t use that QR card. Ask a volunteer.');
-      return kioskAttendanceResult(serviceId, card.person_id, includeReceipt);
+      return kioskAttendanceResult(serviceId, kioskCardPerson(token), includeReceipt);
     });
   }
 
@@ -366,15 +370,36 @@ export function createStore(path, clock = Date.now) {
     });
   }
 
+  function kioskSelectedPerson(serviceId, query, selection) {
+    if (selection == null) return kioskPerson(query);
+    const candidate = suggestions.get(selection);
+    if (!candidate || candidate.serviceId !== serviceId || candidate.expires <= clock()) {
+      throw new InputError('That suggestion expired. Search for your name again.', 409);
+    }
+    return candidate.personId;
+  }
+
+  function kioskPreview(serviceId, { token, query, selection }) {
+    requireKiosk(serviceId);
+    const personId = token === undefined
+      ? kioskSelectedPerson(serviceId, query, selection)
+      : kioskCardPerson(token);
+    const person = db.prepare(`
+      SELECT p.name, l.member_id FROM people p
+      LEFT JOIN office_member_links l ON l.person_id=p.id WHERE p.id=?
+    `).get(personId);
+    if (!person) throw new InputError('Choose a registered person.', 404);
+    const member = person.member_id && office().backup.members.find((entry) => entry.id === person.member_id);
+    return {
+      name: member?.name ?? person.name,
+      photo: isMemberPhoto(member?.profilePhoto) ? member.profilePhoto : undefined,
+    };
+  }
+
   function kioskSearchCheckIn(serviceId, query, selection, includeReceipt = false) {
     return atomic(() => {
       requireKiosk(serviceId);
-      if (selection == null) return kioskAttendanceResult(serviceId, kioskPerson(query), includeReceipt);
-      const candidate = suggestions.get(selection);
-      if (!candidate || candidate.serviceId !== serviceId || candidate.expires <= clock()) {
-        throw new InputError('That suggestion expired. Search for your name again.', 409);
-      }
-      return kioskAttendanceResult(serviceId, candidate.personId, includeReceipt);
+      return kioskAttendanceResult(serviceId, kioskSelectedPerson(serviceId, query, selection), includeReceipt);
     });
   }
 
@@ -494,5 +519,5 @@ export function createStore(path, clock = Date.now) {
     };
   }
 
-  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskPreview, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
 }

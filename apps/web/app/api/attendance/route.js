@@ -104,6 +104,9 @@ export async function POST(request) {
     if (input.action === 'kiosk.checkIn') {
       return reply(db.kioskCheckIn(id(input.serviceId), input.token, true));
     }
+    if (input.action === 'kiosk.preview') {
+      return reply({ profile: db.kioskPreview(id(input.serviceId), input) });
+    }
     if (input.action === 'kiosk.find') {
       db.kioskFind(id(input.serviceId), input.query);
       return reply({ matched: true });

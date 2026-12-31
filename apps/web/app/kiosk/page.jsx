@@ -35,6 +35,7 @@ export default function Kiosk() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
   const [error, setError] = useState('');
   const video = useRef(null);
   const lastService = useRef(null);
@@ -53,6 +54,7 @@ export default function Kiosk() {
     setCard(null);
     setMessage('');
     setReceipt(null);
+    setConfirmation(null);
     setError('');
   }
 
@@ -112,6 +114,16 @@ export default function Kiosk() {
       clearTimeout(timer);
     };
   }, [step, service?.id, query, searchPage]);
+
+  useEffect(() => {
+    if (!service || (step !== 'confirm' && step !== 'confirmSearch')) return;
+    let active = true;
+    const fields = step === 'confirm' ? { token } : { query: query.trim(), selection: selection?.key };
+    request('kiosk.preview', { serviceId: service.id, ...fields })
+      .then(({ profile }) => { if (active) setConfirmation(profile); })
+      .catch((cause) => { if (active) setError(cause.message); });
+    return () => { active = false; };
+  }, [step, service?.id, token, query, selection]);
 
   useEffect(() => {
     if (step !== 'camera' || !service || !video.current) return;
@@ -273,17 +285,6 @@ export default function Kiosk() {
         </form>
       </section>}
 
-      {step === 'confirmSearch' && service && <section className="panel kiosk-task"><h2>Confirm check-in</h2>
-        {selection && <p>{selection.label}</p>}
-        <p>{service.name}</p>
-        <div className="actions">
-          <button className="primary" disabled={busy} onClick={() => perform('kiosk.searchCheckIn', { serviceId: service.id, query: query.trim(), selection: selection?.key })}>
-            {busy ? 'Saving…' : 'Confirm check-in'}
-          </button>
-          <button disabled={busy} onClick={reset}>Cancel</button>
-        </div>
-      </section>}
-
       {step === 'card' && <section className="panel kiosk-task"><h2>Scan a web QR card</h2>
         <p>The camera reads the card after you choose to open it.</p>
         <div className="actions"><button className="primary" onClick={() => { setError(''); setStep('camera'); }}>Open camera</button>
@@ -300,9 +301,20 @@ export default function Kiosk() {
         <div className="actions"><button onClick={() => setStep('card')}>Enter card code</button><button onClick={reset}>Cancel</button></div>
       </section>}
 
-      {step === 'confirm' && service && <section className="panel kiosk-task"><h2>Confirm check-in</h2><p>{service.name}</p>
-        <div className="actions"><button className="primary" disabled={busy} onClick={() => perform('kiosk.checkIn', { serviceId: service.id, token })}>
-          {busy ? 'Saving…' : 'Confirm check-in'}</button><button disabled={busy} onClick={reset}>Cancel</button></div>
+      {(step === 'confirm' || step === 'confirmSearch') && service && <section className="panel kiosk-task">
+        <h2>Confirm check-in</h2>
+        {confirmation ? <div className="member-photo-field">
+          {confirmation.photo && <img src={confirmation.photo} width="96" height="96" alt="Member profile photo" />}
+          <strong>{confirmation.name}</strong>
+        </div> : !error && <p role="status">Loading profile…</p>}
+        <p>{service.name}</p>
+        <div className="actions">
+          <button className="primary" disabled={busy || !confirmation} onClick={() => {
+            if (step === 'confirm') perform('kiosk.checkIn', { serviceId: service.id, token });
+            else perform('kiosk.searchCheckIn', { serviceId: service.id, query: query.trim(), selection: selection?.key });
+          }}>{busy ? 'Saving…' : 'Confirm check-in'}</button>
+          <button disabled={busy} onClick={reset}>Cancel</button>
+        </div>
       </section>}
 
       {registrationOpen && <FormDialog title={registered ? 'Your QR check-in card' : 'Register as a member or visitor'}
