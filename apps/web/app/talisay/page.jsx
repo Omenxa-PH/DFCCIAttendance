@@ -194,11 +194,19 @@ export default function TalisayOffice() {
     setTimeout(() => URL.revokeObjectURL(url), 500);
   }
 
-  if (!state) return <main className="shell office-entry">
-    <h1>{churchName}</h1>
-    <p role={error ? 'alert' : 'status'}>{error || 'Opening workspace…'}</p>
-    {error && <a className="button-link" href="/staff?office=1">Open staff sign-in</a>}
-  </main>;
+  if (!state) return <div className="shell">
+    <header className="masthead"><ChurchBrand /></header>
+    <main className="public-kiosk">
+      <div className="kiosk-hero">
+        <header className="heading">
+          <h1>Church <em>office</em></h1>
+          <p role={error ? 'alert' : 'status'}>{error || 'Opening workspace…'}</p>
+          {error && <a className="button-link primary" href="/staff?office=1">Open staff sign-in</a>}
+        </header>
+        <img className="church-visual" src="/dfcci-church.jpg" alt="Front of the DFCCI church" width="476" height="360" />
+      </div>
+    </main>
+  </div>;
 
   const office = state.backup;
   const members = [...office.members].sort((a,b) => a.name.localeCompare(b.name));

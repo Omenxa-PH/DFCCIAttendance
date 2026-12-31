@@ -317,29 +317,27 @@ export function createStore(path, clock = Date.now) {
     kioskPerson(query);
   }
 
-  function kioskSuggestions(serviceId, query) {
+  function kioskSuggestions(serviceId, query, page = 0) {
     requireKiosk(serviceId);
-    const prefix = typeof query === 'string' ? query.trim() : '';
-    if (Array.from(prefix).length < 3 || prefix.length > 120) return [];
-    const escaped = prefix.replace(/[!%_]/g, (character) => '!' + character);
-    const matches = db.prepare(`
-      SELECT id, name FROM people WHERE name LIKE ? ESCAPE '!' COLLATE NOCASE
-      ORDER BY name, code LIMIT 6
-    `).all(escaped + '%');
-    if (matches.length > 5) return [];
-    const items = matches.map((record) => {
-      const last = record.name.trim().split(/\s+/).at(-1);
-      const leading = record.name.slice(0, prefix.length);
-      const label = leading.length >= record.name.length ? leading : `${leading}… · ${Array.from(last)[0]}.`;
-      return { id: record.id, label };
-    });
-    const labels = new Map();
-    for (const { label } of items) labels.set(label, (labels.get(label) ?? 0) + 1);
+    const search = typeof query === 'string' ? query.trim() : '';
+    if (Array.from(search).length < 3 || search.length > 120) return [];
+    if (!Number.isSafeInteger(page) || page < 0 || page > Math.floor(Number.MAX_SAFE_INTEGER / 10)) {
+      throw new InputError('Invalid search page.');
+    }
+    const terms = search.split(/\s+/).map((term) => term.replace(/[!%_]/g, (character) => '!' + character));
+    const items = db.prepare(`
+      SELECT p.id, p.name AS label, EXISTS (
+        SELECT 1 FROM people AS other WHERE other.id <> p.id AND other.name = p.name COLLATE NOCASE
+      ) AS ambiguous
+      FROM people AS p WHERE ${terms.map(() => "p.name LIKE ? ESCAPE '!'").join(' AND ')}
+      ORDER BY p.name COLLATE NOCASE, p.id LIMIT 11 OFFSET ?
+    `).all(...terms.map((term) => '%' + term + '%'), page * 10);
     const now = clock();
     for (const [key, entry] of suggestions) {
       if (entry.expires <= now) suggestions.delete(key);
     }
-    return items.filter(({ label }) => labels.get(label) === 1).map(({ id, label }) => {
+    return items.map(({ id, label, ambiguous }) => {
+      if (ambiguous) return { key:null, label };
       while (suggestions.size >= 512) suggestions.delete(suggestions.keys().next().value);
       const key = randomBytes(18).toString('base64url');
       suggestions.set(key, { serviceId, personId: id, expires: now + 60_000 });

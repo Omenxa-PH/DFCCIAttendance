@@ -109,7 +109,8 @@ export async function POST(request) {
       return reply({ matched: true });
     }
     if (input.action === 'kiosk.suggest') {
-      return reply({ suggestions: db.kioskSuggestions(id(input.serviceId), input.query) });
+      const matches = db.kioskSuggestions(id(input.serviceId), input.query, input.page);
+      return reply({ suggestions: matches.slice(0, 10), hasMore: matches.length > 10 });
     }
     if (input.action === 'kiosk.searchCheckIn') {
       return reply({ message: db.kioskSearchCheckIn(id(input.serviceId), input.query, input.selection) });

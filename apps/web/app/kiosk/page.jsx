@@ -27,6 +27,9 @@ export default function Kiosk() {
   const [token, setToken] = useState('');
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState([]);
+  const [searchPage, setSearchPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [searchComplete, setSearchComplete] = useState(false);
   const [selection, setSelection] = useState(null);
   const [card, setCard] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +45,9 @@ export default function Kiosk() {
     setToken('');
     setQuery('');
     setMatches([]);
+    setSearchPage(0);
+    setHasMore(false);
+    setSearchComplete(false);
     setSelection(null);
     setCard(null);
     setMessage('');
@@ -89,8 +95,12 @@ export default function Kiosk() {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const result = await request('kiosk.suggest', { serviceId: service.id, query: query.trim() });
-        if (active) setMatches(result.suggestions);
+        const result = await request('kiosk.suggest', { serviceId: service.id, query: query.trim(), page: searchPage });
+        if (active) {
+          setMatches(result.suggestions);
+          setHasMore(result.hasMore);
+          setSearchComplete(true);
+        }
       } catch {
         if (active) setMatches([]);
       }
@@ -99,7 +109,7 @@ export default function Kiosk() {
       active = false;
       clearTimeout(timer);
     };
-  }, [step, service?.id, query]);
+  }, [step, service?.id, query, searchPage]);
 
   useEffect(() => {
     if (step !== 'camera' || !service || !video.current) return;
@@ -215,18 +225,33 @@ export default function Kiosk() {
         }}>
           <label>Full name or person code<input value={query} onChange={(event) => {
             setMatches([]);
+            setSearchPage(0);
+            setHasMore(false);
+            setSearchComplete(false);
             setSelection(null);
             setQuery(event.target.value);
           }}
             autoComplete="off" maxLength={120} required /></label>
           {matches.length > 0 && <ul className="suggestions" aria-label="Name suggestions">
-            {matches.map((match) => <li key={match.key}>
-              <button type="button" disabled={busy} onClick={() => {
+            {matches.map((match, index) => <li key={match.key ?? index}>
+              <button type="button" disabled={busy || !searchComplete || !match.key} onClick={() => {
                 setSelection(match);
                 setStep('confirmSearch');
-              }}>{match.label}<span aria-hidden="true">›</span></button>
+              }}>{match.label}{!match.key && ' · Use QR or ask a volunteer'}<span aria-hidden="true">›</span></button>
             </li>)}
           </ul>}
+          {searchComplete && matches.length === 0 && <p role="status">No matching names.</p>}
+          {(hasMore || searchPage > 0) && <div className="actions" aria-label="Name search pages">
+            <button type="button" disabled={busy || !searchComplete || searchPage === 0} onClick={() => {
+              setSearchComplete(false);
+              setSearchPage(searchPage - 1);
+            }}>Previous</button>
+            <span aria-live="polite">Page {searchPage + 1}</span>
+            <button type="button" disabled={busy || !searchComplete || !hasMore} onClick={() => {
+              setSearchComplete(false);
+              setSearchPage(searchPage + 1);
+            }}>Next</button>
+          </div>}
           <div className="actions"><button className="primary" disabled={busy}>{busy ? 'Searching…' : 'Find my check-in'}</button>
             <button type="button" disabled={busy} onClick={reset}>Cancel</button></div>
         </form>

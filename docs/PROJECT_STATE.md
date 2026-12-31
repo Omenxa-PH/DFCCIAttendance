@@ -466,3 +466,13 @@ Replaced “DFCCI Office” with “DFCCI Talisay” in the office heading, mast
 ## Full church name beside the logo
 
 Introduced a shared church name and logo component for the office, staff and kiosk headers. Used the full name in page metadata, backup and office messages, and the recovery email subject. The header wraps for narrow screens. Changed `app/church-brand.jsx`, `lib/church-name.mjs`, the three web pages, shared stylesheet and layout, office API and backup validation messages, and recovery mail. Ran `npm test` (14 passing), `npm run build` on both web builds, and `git diff --check`. After restarting the Mac preview, Chromium verified the full name and page title on the kiosk, signed-out office and staff pages at 320 and 1280 pixels without horizontal overflow. This branding update changes no contracts or requirement cases. Signed-in layout, physical devices, live email delivery, Wi-Fi and VPS were outside the browser check. Release gates remain open.
+
+## Signed-out office layout
+
+Updated `apps/web/app/talisay/page.jsx` to reuse the kiosk hero layout and church image on the signed-out office entry, with the full-name masthead and existing staff sign-in link. Ran `npm test` (14 passing), `npm run build` on main and the isolated Mac variant, and `git diff --check`. Restarted the Mac preview. Chromium verified image placement, no horizontal overflow, and sign-in navigation on both office URLs at widths of 320 and 1280 pixels. No contract or requirement case changed. Wi-Fi, VPS, physical device and human review remain pending.
+
+## Complete web kiosk name search
+
+Changed `apps/web/app/kiosk/page.jsx`, the attendance API, the SQLite store and its regression test. A typed search shows full matching names ten per page, including matches on name fragments anywhere in the name. Identical names require QR or volunteer assistance. The open assigned-service check and explicit attendance confirmation still apply. [ADR-0013](decisions/ADR-0013-web-kiosk-name-results.md) records the web API compatibility, rollback, and public name visibility for church review.
+
+Ran `npm test` (14 passing), `npm run build` on main and the isolated preview, and `git diff --check`. In mobile-width Chromium with a disposable synthetic database, verified all 12 matches over two pages, Previous and Next, and confirmed attendance from page two with no staff session. The store regression covers identical names, last-page results, and selection. This is incremental S07/T07 evidence. Restarted the Mac preview and confirmed the kiosk responds with HTTP 200. Wi-Fi, VPS, physical devices and church release review remain pending.

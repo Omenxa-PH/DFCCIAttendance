@@ -62,12 +62,22 @@ test('public kiosk is scoped to an assigned open service and an opaque card', ()
     assert.deepEqual(store.kioskSuggestions(1, 'se'), []);
     const options = store.kioskSuggestions(1, 'sec');
     assert.equal(options.length, 1);
-    assert.equal(options[0].label, 'Sec… · v.');
+    assert.equal(options[0].label, 'Second visitor');
     assert.notEqual(options[0].key, '2');
     assert.equal(store.kioskSearchCheckIn(1, 'sec', options[0].key), 'Attendance recorded.');
     assert.equal(store.kioskSearchCheckIn(1, 'second visitor'), 'This attendance record already exists.');
     assert.equal(store.kioskSearchCheckIn(1, 'K-02'), 'This attendance record already exists.');
     assert.throws(() => store.kioskFind(1, 'second'), /exact full name/);
+    for (let i = 0; i < 12; i++) {
+      store.register({ ...person, name: `Sample Match ${String(i).padStart(2,'0')}`, code: `MATCH-${i}` });
+    }
+    assert.equal(store.kioskSuggestions(1, 'match sample').length, 11);
+    const lastPage = store.kioskSuggestions(1, 'match sample', 1);
+    assert.deepEqual(lastPage.map(({ label }) => label), ['Sample Match 10', 'Sample Match 11']);
+    assert.equal(store.kioskSearchCheckIn(1, 'match sample', lastPage[1].key), 'Attendance recorded.');
+    store.register({ ...person, name:'Sample Match 11', code:'MATCH-DUP' });
+    assert.deepEqual(store.kioskSuggestions(1, 'match 11').map(({ key }) => key), [null, null]);
+
     const old = store.issueCard(1);
     const current = store.issueCard(1);
     assert.throws(() => store.kioskCheckIn(1, old), /QR card/);
