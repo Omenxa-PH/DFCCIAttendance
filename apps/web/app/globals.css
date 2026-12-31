@@ -164,3 +164,29 @@ button:disabled{cursor:default;opacity:.6}
 
 .form-dialog{width:min(580px,calc(100% - 24px))}
 .form-dialog-body{padding:16px 0}
+
+.attendance-print-only{display:none}
+.attendance-report-table{width:100%;border-collapse:collapse;text-align:left}
+.attendance-report-table th,.attendance-report-table td{border-bottom:1px solid var(--line);padding:10px 6px;overflow-wrap:anywhere}
+.attendance-report-table th button{text-align:left;white-space:normal}
+.attendance-report-count{display:grid;grid-template-columns:minmax(28px,1fr) auto;align-items:center;gap:6px}
+.attendance-report-count meter{width:100%;accent-color:var(--blue)}
+@media print{
+ .office:has(.attendance-report)>.masthead,
+ .office:has(.attendance-report) .sidebar,
+ .office:has(.attendance-report) main>.heading,
+ .office:has(.attendance-report) main>.notice,
+ .attendance-report .attendance-screen-only{display:none}
+ .office:has(.attendance-report),.office:has(.attendance-report) .layout{display:block;width:auto;max-width:none;padding:0;margin:0}
+ .attendance-report{color:#111;background:white}
+ .attendance-report .attendance-print-only{display:block}
+ .attendance-report .panel{padding:0;border:0}
+ .attendance-report-table tr,.attendance-report .stats{break-inside:avoid}
+ .attendance-report-count{display:block}
+ .attendance-report-count meter{display:none}
+}
+
+.member-photo-field{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.member-photo-field img{flex:none;object-fit:cover;border-radius:8px;background:white}
+.member-photo-field label{flex:1 1 180px;min-width:0}
+.member-photo-field input{max-width:100%}

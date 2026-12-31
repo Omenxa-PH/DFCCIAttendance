@@ -2,6 +2,12 @@ import { churchName } from './church-name.mjs';
 export const backupVersion = 4;
 export const backupApp = 'dfccitalisay-database';
 export const maxBackupSize = 2_000_000;
+export const maxMemberPhotoLength = 8192;
+
+export function isMemberPhoto(value) {
+  return typeof value === 'string' && value.length <= maxMemberPhotoLength &&
+    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value);
+}
 
 export function emptyOffice() {
   return {
@@ -29,6 +35,9 @@ export function validateBackup(backup) {
   }
   if (backup.members.some((row) => typeof row.name !== 'string' || !row.name.trim())) {
     throw new Error('Every member needs a name.');
+  }
+  if (backup.members.some((row) => row.profilePhoto !== undefined && !isMemberPhoto(row.profilePhoto))) {
+    throw new Error('A member profile photo is invalid or too large.');
   }
   const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);

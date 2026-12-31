@@ -5,13 +5,14 @@ import { ChurchBrand } from '../church-brand.jsx';
 import { useEffect, useState } from 'react';
 import { FormDialog } from '../form-dialog.jsx';
 import { SearchPage, SearchSelect } from './search-page.jsx';
+import { AttendanceDashboard } from './attendance-dashboard.jsx';
 import { AttendancePanel, ServicesPanel } from './service-panels.jsx';
 import { StaffRecovery } from './staff-recovery.jsx';
 import { LeadPanel } from './lead-panel.jsx';
 import { matchesLead, normalizeLead } from '../../lib/lead.mjs';
-import { validateBackup } from '../../lib/talisay.mjs';
+import { isMemberPhoto, validateBackup } from '../../lib/talisay.mjs';
 
-const tabs = ['Members', 'LEAD', 'Services', 'Attendance', 'Giving', 'Monthly summary', 'Celebrations', 'Categories', 'Backup'];
+const tabs = ['Members', 'LEAD', 'Services', 'Attendance', 'Attendance dashboard', 'Giving', 'Monthly summary', 'Celebrations', 'Categories', 'Backup'];
 const categoryNames = { groups: 'Member groups', statuses: 'Church roles', ministries: 'Ministries', offeringTypes: 'Offering categories' };
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
@@ -37,16 +38,66 @@ function MemberPicker({ members, name = 'memberId', value = '', required = false
     items={members.map((member) => ({ value:member.id, label:member.name }))} />;
 }
 
+async function prepareMemberPhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10_000_000) {
+    throw new Error('Choose a JPEG, PNG, or WebP photo under 10 MB.');
+  }
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { alpha:false });
+    for (const size of [160, 120, 80]) {
+      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL('image/jpeg', 0.65);
+      if (isMemberPhoto(encoded)) return encoded;
+    }
+    throw new Error('This photo could not be reduced to the profile size limit.');
+  } finally {
+    bitmap.close();
+  }
+}
+
 function MemberForm({ row, cats, save, cancel, busy }) {
+  const [photo, setPhoto] = useState(row?.profilePhoto);
+  const [loadingPhoto, setLoadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const names = {
     name:'Full name', phone:'Phone', address:'Address', gender:'Gender', spouseName:'Spouse name',
   };
   const dates = { birthday:'Birthday', anniversaryDate:'Anniversary', waterBaptismDate:'Water baptism' };
   const fields = { group:'groups', status:'statuses', ministry:'ministries' };
-  return <form className="form office-form" onSubmit={submit((form) => save({
-    ...row, ...Object.fromEntries([...form].filter(([key]) => key !== 'kioskAgreement')),
-    id: row?.id ?? id(), active: form.get('active') === 'yes',
-  }, form.has('kioskAgreement')))}>
+  return <form className="form office-form" onSubmit={submit((form) => {
+    if (loadingPhoto) return;
+    save({
+      ...row, ...Object.fromEntries([...form].filter(([key]) => key !== 'kioskAgreement')),
+      id: row?.id ?? id(), active: form.get('active') === 'yes', profilePhoto: photo,
+    }, form.has('kioskAgreement'));
+  })}>
+    <div className="full member-photo-field">
+      {photo && <img src={photo} width="80" height="80" alt="Profile photo preview" />}
+      <label>Profile photo<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || loadingPhoto}
+        onChange={async (event) => {
+          const file = event.currentTarget.files[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          setLoadingPhoto(true);
+          setPhotoError('');
+          try {
+            setPhoto(await prepareMemberPhoto(file));
+          } catch (error) {
+            setPhotoError(error instanceof DOMException ? 'The selected photo could not be opened.' : error.message);
+          } finally {
+            setLoadingPhoto(false);
+          }
+        }} /></label>
+      {photo && <button type="button" disabled={busy || loadingPhoto} onClick={() => { setPhoto(undefined); setPhotoError(''); }}>Remove photo</button>}
+      {photoError && <p role="alert" className="notice error">{photoError}</p>}
+    </div>
     {Object.entries(names).map(([key, label]) => <label key={key}>{label}
       <input name={key} required={key === 'name'} maxLength={key === 'address' ? 240 : 120} defaultValue={row?.[key] ?? ''} />
     </label>)}
@@ -57,7 +108,7 @@ function MemberForm({ row, cats, save, cancel, busy }) {
     </label>)}
     <label>Status<select name="active" defaultValue={row?.active === false ? 'no' : 'yes'}><option value="yes">Active</option><option value="no">Inactive</option></select></label>
     {!row && <label className="checkbox full"><input type="checkbox" name="kioskAgreement" /> The member agrees to kiosk registration</label>}
-    <div className="actions full"><Submit busy={busy}>Save member</Submit><button type="button" disabled={busy} onClick={cancel}>Cancel</button></div>
+    <div className="actions full"><Submit busy={busy || loadingPhoto}>Save member</Submit><button type="button" disabled={busy} onClick={cancel}>Cancel</button></div>
   </form>;
 }
 
@@ -166,7 +217,7 @@ export default function TalisayOffice() {
     setEditing(null);
     setError('');
     setMessage('');
-    if (label === 'Attendance' || label === 'Monthly summary') refreshAttendance();
+    if (['Attendance', 'Attendance dashboard', 'Monthly summary'].includes(label)) refreshAttendance();
   }
 
   async function previewFile(event) {
@@ -229,7 +280,9 @@ export default function TalisayOffice() {
   const linkedMembers = new Set(personByMember.keys());
   const standalonePeople = people.filter((person) => !linkByPerson.has(person.id));
   const directory = [...members.map((member) => ({ member })), ...standalonePeople.map((person) => ({ person }))];
-  const displayName = (record) => lookup.get(linkByPerson.get(record.person_id))?.name ?? record.name;
+  const linkedMember = (record) => lookup.get(linkByPerson.get(record.person_id));
+  const displayName = (record) => linkedMember(record)?.name ?? record.name;
+  const displayPhoto = (record) => linkedMember(record)?.profilePhoto;
   const attendanceByService = services.map((service) => ({
     ...service,
     date: new Date(service.starts_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }),
@@ -341,7 +394,9 @@ export default function TalisayOffice() {
               ? `${member.name} ${member.group ?? ''} ${member.status ?? ''} ${member.active === false ? 'inactive' : 'active'}`
               : `${person.name} ${person.kind} ${person.code}`}>
             {(rows) => <ul className="rows">{rows.map(({ member, person }) => member ? <li key={member.id}>
-            <div><strong>{member.name}</strong><small>{member.group || 'Unassigned'} · {member.active === false ? 'Inactive' : 'Active'}</small></div>
+            <div className="member-photo-field">
+              {isMemberPhoto(member.profilePhoto) && <img src={member.profilePhoto} width="44" height="44" alt="" loading="lazy" />}
+              <div><strong>{member.name}</strong><small>{member.group || 'Unassigned'} · {member.active === false ? 'Inactive' : 'Active'}</small></div></div>
             <div className="actions"><button aria-haspopup="dialog" onClick={() => { setError(''); setEditing(member.id); }}>Edit</button>
               {linkedMembers.has(member.id) ? <button disabled={busy} onClick={() => attendanceAction({ action:'issueCard',personId:personByMember.get(member.id) })}>Issue QR card</button> : member.active !== false &&
                 <button aria-haspopup="dialog" onClick={() => { setError(''); setLinking(member.id); }}>Connect to kiosk</button>}
@@ -362,11 +417,15 @@ export default function TalisayOffice() {
         {tab === 'LEAD' && <LeadPanel members={members} busy={busy} commit={(row) => saveRow('members',row)} />}
         {tab === 'Services' && <ServicesPanel services={services} busy={busy} send={attendanceAction}
           selectService={(serviceId) => { setSelectedService(serviceId); choose('Attendance'); }} />}
+        {tab === 'Attendance dashboard' && <AttendanceDashboard services={services} attendance={attendance}
+          month={selectedMonth} setMonth={setMonth} refresh={refreshAttendance} exportDisabled={Boolean(error)}
+          displayName={displayName} displayPhoto={displayPhoto}
+          onService={(serviceId) => { setSelectedService(serviceId); choose('Attendance'); }} />}
         {tab === 'Attendance' && <>
           <div className="actions"><button onClick={refreshAttendance}>Refresh check-ins</button></div>
           <AttendancePanel services={services} people={people} attendance={attendance} busy={busy}
             send={attendanceAction} selected={selectedService} setSelected={setSelectedService}
-            openServices={() => choose('Services')} displayName={displayName} />
+            openServices={() => choose('Services')} displayName={displayName} displayPhoto={displayPhoto} />
           {office.attend.length > 0 && <section className="panel"><details><summary>Imported attendance archive</summary>
             <SearchPage items={office.attend} label="Search archived attendance" searchText={(row) => row.service + ' ' + row.date}>
               {(rows) => <ul className="rows">{rows.map((row) => <li key={row.id}>{row.service} · {row.date} · {row.presentIds.length} present</li>)}</ul>}

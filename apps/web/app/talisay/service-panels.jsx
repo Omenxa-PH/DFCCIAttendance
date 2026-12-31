@@ -1,5 +1,7 @@
 'use client';
 
+import { isMemberPhoto } from '../../lib/talisay.mjs';
+
 import { useState } from 'react';
 import { SearchPage, SearchSelect } from './search-page.jsx';
 
@@ -42,7 +44,7 @@ export function ServicesPanel({ services, send, busy, selectService }) {
   </>;
 }
 
-export function AttendancePanel({ services, people, attendance, send, busy, selected, setSelected, openServices, displayName }) {
+export function AttendancePanel({ services, people, attendance, send, busy, selected, setSelected, openServices, displayName, displayPhoto }) {
   const [reversing, setReversing] = useState(null);
   const service = services.find((item) => item.id === selected) ?? services[0];
   const records = attendance.filter((record) => record.service_id === service?.id);
@@ -67,8 +69,10 @@ export function AttendancePanel({ services, people, attendance, send, busy, sele
       <SearchPage key={service.id} items={records} label="Search check-ins" empty="No attendance recorded for this service."
         searchText={(record) => [displayName(record),record.code,dateTime.format(record.recorded_at),record.reason].join(' ')}>
       {(rows) => <ul className="rows">{rows.map((record) => <li key={record.person_id}>
-        <div><strong>{displayName(record)}</strong><small>{record.code} · {dateTime.format(record.recorded_at)}</small>
-          {record.reason && <small>Reversed · {record.reason}</small>}</div>
+        <div className="member-photo-field">
+          {isMemberPhoto(displayPhoto(record)) && <img src={displayPhoto(record)} width="44" height="44" alt="" loading="lazy" />}
+          <div><strong>{displayName(record)}</strong><small>{record.code} · {dateTime.format(record.recorded_at)}</small>
+          {record.reason && <small>Reversed · {record.reason}</small>}</div></div>
         {!record.reason && <button disabled={busy} onClick={() => setReversing(record.person_id)}>Reverse</button>}
         {reversing === record.person_id && <form className="form inline-form full" onSubmit={async (event) => {
           event.preventDefault();

@@ -102,7 +102,7 @@ export async function POST(request) {
       return response;
     }
     if (input.action === 'kiosk.checkIn') {
-      return reply({ message: db.kioskCheckIn(id(input.serviceId), input.token) });
+      return reply(db.kioskCheckIn(id(input.serviceId), input.token, true));
     }
     if (input.action === 'kiosk.find') {
       db.kioskFind(id(input.serviceId), input.query);
@@ -113,7 +113,7 @@ export async function POST(request) {
       return reply({ suggestions: matches.slice(0, 10), hasMore: matches.length > 10 });
     }
     if (input.action === 'kiosk.searchCheckIn') {
-      return reply({ message: db.kioskSearchCheckIn(id(input.serviceId), input.query, input.selection) });
+      return reply(db.kioskSearchCheckIn(id(input.serviceId), input.query, input.selection, true));
     }
     if (input.action === 'kiosk.register') {
       const code = createCardToken();

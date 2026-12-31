@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { emptyOffice, validateBackup } from './talisay.mjs';
+import { emptyOffice, isMemberPhoto, validateBackup } from './talisay.mjs';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const hour = 3_600_000;
@@ -279,6 +279,27 @@ export function createStore(path, clock = Date.now) {
     return result.changes ? 'Attendance recorded.' : 'This attendance record already exists.';
   }
 
+  function kioskAttendanceResult(serviceId, personId, includeReceipt) {
+    const message = saveAttendance(serviceId, personId);
+    if (!includeReceipt) return message;
+    const record = db.prepare(`
+      SELECT p.name, p.kind, a.recorded_at, s.name AS serviceName, l.member_id
+      FROM attendance a JOIN people p ON p.id=a.person_id JOIN services s ON s.id=a.service_id
+      LEFT JOIN office_member_links l ON l.person_id=a.person_id
+      LEFT JOIN reversals r ON r.person_id=a.person_id AND r.service_id=a.service_id
+      WHERE a.service_id=? AND a.person_id=? AND r.person_id IS NULL
+    `).get(serviceId, personId);
+    if (!record) return { message };
+    const member = record.member_id && office().backup.members.find((entry) => entry.id === record.member_id);
+    return { message, receipt: {
+      name: member?.name ?? record.name,
+      kind: record.kind,
+      serviceName: record.serviceName,
+      recordedAt: record.recorded_at,
+      photo: isMemberPhoto(member?.profilePhoto) ? member.profilePhoto : undefined,
+    } };
+  }
+
   const checkIn = (serviceId, personId) => atomic(() => saveAttendance(serviceId, personId));
 
   function issueCard(personId, token = createCardToken()) {
@@ -290,14 +311,14 @@ export function createStore(path, clock = Date.now) {
     return token;
   }
 
-  function kioskCheckIn(serviceId, token) {
+  function kioskCheckIn(serviceId, token, includeReceipt = false) {
     return atomic(() => {
       requireKiosk(serviceId);
       const card = typeof token === 'string' && /^ofw1\.[A-Za-z0-9_-]{43}$/.test(token)
         ? db.prepare('SELECT person_id FROM qr_cards WHERE digest=?').get(digest(token))
         : null;
       if (!card) throw new InputError('We couldn’t use that QR card. Ask a volunteer.');
-      return saveAttendance(serviceId, card.person_id);
+      return kioskAttendanceResult(serviceId, card.person_id, includeReceipt);
     });
   }
 
@@ -345,15 +366,15 @@ export function createStore(path, clock = Date.now) {
     });
   }
 
-  function kioskSearchCheckIn(serviceId, query, selection) {
+  function kioskSearchCheckIn(serviceId, query, selection, includeReceipt = false) {
     return atomic(() => {
       requireKiosk(serviceId);
-      if (selection == null) return saveAttendance(serviceId, kioskPerson(query));
+      if (selection == null) return kioskAttendanceResult(serviceId, kioskPerson(query), includeReceipt);
       const candidate = suggestions.get(selection);
       if (!candidate || candidate.serviceId !== serviceId || candidate.expires <= clock()) {
         throw new InputError('That suggestion expired. Search for your name again.', 409);
       }
-      return saveAttendance(serviceId, candidate.personId);
+      return kioskAttendanceResult(serviceId, candidate.personId, includeReceipt);
     });
   }
 

@@ -1,0 +1,5 @@
+# ADR-0015 Attendance photo receipts
+
+The requester asked to show profile photos and attendance details on the QR and name check-in receipts and in staff reports. The kiosk API adds an optional receipt after confirmation during an assigned open service. Older clients can continue reading the existing message. The receipt exposes only display name, profile type, service name, recorded time and the current profile thumbnail, when available. Reversed records have no public receipt. The display clears on Done, timeout, page hiding or service change. Suggestions and QR lookup before confirmation do not return photos.
+
+Name-based check-in is a public supervised flow and a confirmed name selection is not independent proof of identity. Church release review must approve exposing the thumbnail under this policy. Staff can see the current photo on the service roster and the monthly dashboard detail table, including its PDF print view. CSV remains aggregate. No original photos, contact data, stored templates or schema changes are involved. Rolling back the web build removes the added response field and display without a migration.

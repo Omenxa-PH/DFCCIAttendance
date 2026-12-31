@@ -34,6 +34,7 @@ export default function Kiosk() {
   const [card, setCard] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState('');
   const video = useRef(null);
   const lastService = useRef(null);
@@ -51,6 +52,7 @@ export default function Kiosk() {
     setSelection(null);
     setCard(null);
     setMessage('');
+    setReceipt(null);
     setError('');
   }
 
@@ -169,6 +171,7 @@ export default function Kiosk() {
         setCard(result.card);
         setStep('registered');
       }
+      setReceipt(result.receipt ?? null);
       setMessage(result.message);
     } catch (cause) {
       if (current === interaction.current) setError(cause.message);
@@ -199,9 +202,22 @@ export default function Kiosk() {
       </div>
 
       {error && !registrationOpen && <p className="notice error" role="alert">{error}</p>}
-      {message && !registrationOpen && <p className="notice" role="status">{message}{!card && <> <button onClick={reset}>Done</button></>}</p>}
+      {message && !registrationOpen && !receipt && <p className="notice" role="status">{message}{!card && <> <button onClick={reset}>Done</button></>}</p>}
 
-      {(step === 'welcome' || registrationOpen) && canCheckIn && <>
+      {receipt && <section className="panel kiosk-task" aria-label="Check-in receipt">
+        <h2 role="status">{message}</h2>
+        <div className="member-photo-field">
+          {receipt.photo && <img src={receipt.photo} width="96" height="96" alt="Member profile photo" />}
+          <div>
+            <strong>{receipt.name}</strong>
+            <p>{receipt.kind} · {receipt.serviceName}</p>
+            <time dateTime={new Date(receipt.recordedAt).toISOString()}>{serviceDate.format(receipt.recordedAt)}</time>
+          </div>
+        </div>
+        <div className="actions"><button type="button" className="primary" onClick={reset}>Done</button></div>
+      </section>}
+
+      {(step === 'welcome' || registrationOpen) && canCheckIn && !receipt && <>
         <h2>How would you like to <em>check in?</em></h2>
         <div className="kiosk-choices">
           <button className="kiosk-choice" onClick={() => { reset(); setStep('card'); }} disabled={busy}>
