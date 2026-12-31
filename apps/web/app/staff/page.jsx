@@ -1,12 +1,10 @@
 'use client';
 
+import { ChurchBrand } from '../church-brand.jsx';
 import { useEffect, useState } from 'react';
 
 function Brand() {
-  return <header className="masthead"><div className="brand">
-    <img src="/dfcci-logo.jpg" alt="" width="56" height="56" />
-    <strong>DFCCI</strong>
-  </div><span className="scope">Private web preview</span></header>;
+  return <header className="masthead"><ChurchBrand /><span className="scope">Private web preview</span></header>;
 }
 
 function Heading({ section, title, children }) {

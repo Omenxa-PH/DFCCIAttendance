@@ -1,3 +1,4 @@
+import { churchName } from './church-name.mjs';
 export const backupVersion = 4;
 export const backupApp = 'dfccitalisay-database';
 export const maxBackupSize = 2_000_000;
@@ -13,7 +14,7 @@ export function emptyOffice() {
 export function validateBackup(backup) {
   if (!backup || backup.app !== backupApp || backup.version !== backupVersion ||
       backup.dateFormat !== 'YYYY-MM-DD') {
-    throw new Error('Choose a DFCCI Talisay version 4 JSON backup.');
+    throw new Error(`Choose a ${churchName} version 4 JSON backup.`);
   }
   if (JSON.stringify(backup).length > maxBackupSize) throw new Error('Backup exceeds the review size limit.');
   for (const key of ['members', 'attend', 'giving']) {

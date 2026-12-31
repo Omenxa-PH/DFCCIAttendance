@@ -1,6 +1,10 @@
 'use client';
 
+import { churchName } from '../../lib/church-name.mjs';
+import { ChurchBrand } from '../church-brand.jsx';
 import { useEffect, useState } from 'react';
+import { FormDialog } from '../form-dialog.jsx';
+import { SearchPage, SearchSelect } from './search-page.jsx';
 import { AttendancePanel, ServicesPanel } from './service-panels.jsx';
 import { StaffRecovery } from './staff-recovery.jsx';
 import { LeadPanel } from './lead-panel.jsx';
@@ -28,10 +32,9 @@ function Submit({ busy, children }) {
 }
 
 function MemberPicker({ members, name = 'memberId', value = '', required = false }) {
-  return <label>Member<select name={name} aria-label="Member" required={required} defaultValue={value}>
-    <option value="">{required ? 'Choose a member' : 'Anonymous or unassigned'}</option>
-    {members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-  </select></label>;
+  return <SearchSelect label="Member" name={name} required={required} defaultValue={value}
+    placeholder={required ? 'Choose a member' : 'Anonymous or unassigned'}
+    items={members.map((member) => ({ value:member.id, label:member.name }))} />;
 }
 
 function MemberForm({ row, cats, save, cancel, busy }) {
@@ -54,7 +57,7 @@ function MemberForm({ row, cats, save, cancel, busy }) {
     </label>)}
     <label>Status<select name="active" defaultValue={row?.active === false ? 'no' : 'yes'}><option value="yes">Active</option><option value="no">Inactive</option></select></label>
     {!row && <label className="checkbox full"><input type="checkbox" name="kioskAgreement" /> The member agrees to kiosk registration</label>}
-    <div className="actions full"><Submit busy={busy}>Save member</Submit><button type="button" onClick={cancel}>Cancel</button></div>
+    <div className="actions full"><Submit busy={busy}>Save member</Submit><button type="button" disabled={busy} onClick={cancel}>Cancel</button></div>
   </form>;
 }
 
@@ -192,7 +195,7 @@ export default function TalisayOffice() {
   }
 
   if (!state) return <main className="shell office-entry">
-    <h1>DFCCI Office</h1>
+    <h1>{churchName}</h1>
     <p role={error ? 'alert' : 'status'}>{error || 'Opening workspace…'}</p>
     {error && <a className="button-link" href="/staff?office=1">Open staff sign-in</a>}
   </main>;
@@ -217,6 +220,7 @@ export default function TalisayOffice() {
   const personByMember = new Map(links.map((link) => [link.member_id, link.person_id]));
   const linkedMembers = new Set(personByMember.keys());
   const standalonePeople = people.filter((person) => !linkByPerson.has(person.id));
+  const directory = [...members.map((member) => ({ member })), ...standalonePeople.map((person) => ({ person }))];
   const displayName = (record) => lookup.get(linkByPerson.get(record.person_id))?.name ?? record.name;
   const attendanceByService = services.map((service) => ({
     ...service,
@@ -247,6 +251,20 @@ export default function TalisayOffice() {
     if (window.confirm('Remove this record from the review workspace?')) save({ ...office, [key]:office[key].filter((entry) => entry.id !== row.id) }, 'Record removed.');
   }
 
+  const memberDialogOpen = tab === 'Members' && (editing || registerVisitor || linking);
+  function dismissMemberDialog() {
+    if (busy) return;
+    setEditing(null);
+    setRegisterVisitor(false);
+    setLinking(null);
+    setError('');
+  }
+
+  const memberForm = <MemberForm key={editing} row={lookup.get(editing)} cats={office.cats} busy={busy}
+    save={(row, useKiosk) => save({ ...office, members:replace(office.members,row) },
+      useKiosk ? 'Member saved and ready for kiosk check-in.' : 'Member saved.', null, useKiosk ? row.id : undefined)}
+    cancel={dismissMemberDialog} />;
+
   const controls = <div className="inline-form">
     <label>Period<select aria-label="Period" value={period} onChange={(event) => setPeriod(event.target.value)}>
       <option value="month">Monthly</option><option value="week">This week</option>
@@ -255,60 +273,70 @@ export default function TalisayOffice() {
   </div>;
 
   return <div className="shell office">
-    <header className="masthead"><div className="brand"><img src="/dfcci-logo.jpg" alt="" width="56" height="56" /><strong>DFCCI Office</strong></div>
+    <header className="masthead"><ChurchBrand />
       <div className="actions"><a className="button-link" href="/kiosk">Open kiosk</a><StaffRecovery /><button disabled={busy} onClick={() => attendanceAction({ action:'logout' })}>Sign out</button></div>
     </header>
     <div className="layout">
-      <aside className="sidebar"><nav aria-label="DFCCI Office">
+      <aside className="sidebar"><nav aria-label={churchName}>
         {tabs.map((label) => <button key={label} aria-current={tab === label ? 'page' : undefined} onClick={() => choose(label)}>{label}</button>)}
       </nav></aside>
       <main>
         <header className="heading"><p className="marker">Church office review</p><h1>{tab}</h1></header>
-        {error && <p className="notice error" role="alert">{error}</p>}
+        {error && !memberDialogOpen && <p className="notice error" role="alert">{error}</p>}
         {message && <p className="notice" role="status">{message}</p>}
         {tab === 'Members' && <section className="panel">
           <div className="panel-heading"><h2>Members and visitors</h2><div className="actions">
-            <button className="primary" onClick={() => { setRegisterVisitor(false); setEditing('new'); }}>Add member</button>
-            <button onClick={() => { setEditing(null); setRegisterVisitor(!registerVisitor); }} aria-expanded={registerVisitor}>Register visitor</button>
+            <button className="primary" onClick={() => { setError(''); setEditing('new'); }} aria-haspopup="dialog">Add member</button>
+            <button onClick={() => { setError(''); setRegisterVisitor(true); }} aria-haspopup="dialog">Register visitor</button>
           </div></div>
           <dl className="member-totals" aria-label="Member totals">
             {memberTotals.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
-          {editing && <MemberForm key={editing} row={lookup.get(editing)} cats={office.cats} busy={busy} save={(row, useKiosk) => save({ ...office, members:replace(office.members,row) },
-            useKiosk ? 'Member saved and ready for kiosk check-in.' : 'Member saved.', null, useKiosk ? row.id : undefined)} cancel={() => setEditing(null)} />}
-          {registerVisitor && <form className="form inline-form" onSubmit={async (event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            if (await attendanceAction({ action:'register', kind:'Visitor', name:form.get('name'), code:form.get('code'), agreed:form.has('agreed') })) setRegisterVisitor(false);
-          }}>
-            <label>Display name<input name="name" maxLength={120} required /></label>
-            <label>Person code<input name="code" maxLength={24} required /></label>
-            <label className="checkbox"><input name="agreed" type="checkbox" required /> The visitor agreed to register</label>
-            <Submit busy={busy}>Save visitor</Submit>
-          </form>}
+          {editing && <FormDialog title={editing === 'new' ? 'Add member' : 'Edit member'}
+            dismiss={dismissMemberDialog} busy={busy} error={error}>
+            {memberForm}
+          </FormDialog>}
+          {registerVisitor && <FormDialog title="Register visitor" dismiss={dismissMemberDialog} busy={busy} error={error}>
+            <form className="form" onSubmit={async (event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              if (await attendanceAction({ action:'register', kind:'Visitor', name:form.get('name'), code:form.get('code'), agreed:form.has('agreed') })) setRegisterVisitor(false);
+            }}>
+              <label>Display name<input name="name" maxLength={120} required /></label>
+              <label>Person code<input name="code" maxLength={24} required /></label>
+              <label className="checkbox"><input name="agreed" type="checkbox" required /> The visitor agreed to register</label>
+              <Submit busy={busy}>Save visitor</Submit>
+            </form>
+          </FormDialog>}
           {card && <div className="panel"><h3>QR check-in card</h3>
             <img className="card-image" src={card.image} width="220" height="220" alt="QR check-in card" />
             <a className="button-link" href={card.image} download="dfcci-qr-card.png">Download QR card</a>
             <button onClick={() => setCard(null)}>Close card</button>
           </div>}
-          {linking && <form className="form" onSubmit={submit((form) => {
-            const selected = form.get('person');
-            save(null, 'Member connected to the kiosk.', { action:'link', memberId:linking, personId:selected === 'new' ? null : Number(selected) });
-          })}>
-            <label>Connect {lookup.get(linking)?.name}<select name="person" required defaultValue="">
-              <option value="">Choose a kiosk profile</option>
-              {people.filter((person) => !linkByPerson.has(person.id)).map((person) =>
-                <option key={person.id} value={person.id}>{person.name} · {person.code}</option>)}
-              <option value="new">Create a kiosk profile</option>
-            </select></label>
-            <label className="checkbox"><input type="checkbox" required /> I confirm this member can use the selected kiosk profile.</label>
-            <div className="actions"><Submit busy={busy}>Connect member</Submit><button type="button" onClick={() => setLinking(null)}>Cancel</button></div>
-          </form>}
-          <ul className="rows">{members.map((member) => <li key={member.id}>
+          {linking && <FormDialog title="Connect to kiosk" dismiss={dismissMemberDialog} busy={busy} error={error}>
+            <form className="form" onSubmit={submit((form) => {
+              const selected = form.get('person');
+              save(null, 'Member connected to the kiosk.', { action:'link', memberId:linking, personId:selected === 'new' ? null : Number(selected) });
+            })}>
+              <SearchSelect label={`Connect ${lookup.get(linking)?.name}`} name="person" required
+                placeholder="Choose a kiosk profile" items={[
+                  ...people.filter((person) => !linkByPerson.has(person.id)).map((person) =>
+                    ({ value:person.id, label:`${person.name} · ${person.code}` })),
+                  { value:'new', label:'Create a kiosk profile' },
+                ]} />
+              <label className="checkbox"><input type="checkbox" required /> I confirm this member can use the selected kiosk profile.</label>
+              <div className="actions"><Submit busy={busy}>Connect member</Submit><button type="button" disabled={busy} onClick={dismissMemberDialog}>Cancel</button></div>
+            </form>
+          </FormDialog>}
+          <SearchPage items={directory} label="Search members and visitors" empty="No members or visitors yet."
+            searchText={({ member, person }) => member
+              ? `${member.name} ${member.group ?? ''} ${member.status ?? ''} ${member.active === false ? 'inactive' : 'active'}`
+              : `${person.name} ${person.kind} ${person.code}`}>
+            {(rows) => <ul className="rows">{rows.map(({ member, person }) => member ? <li key={member.id}>
             <div><strong>{member.name}</strong><small>{member.group || 'Unassigned'} · {member.active === false ? 'Inactive' : 'Active'}</small></div>
-            <div className="actions"><button onClick={() => setEditing(member.id)}>Edit</button>
+            <div className="actions"><button aria-haspopup="dialog" onClick={() => { setError(''); setEditing(member.id); }}>Edit</button>
               {linkedMembers.has(member.id) ? <button disabled={busy} onClick={() => attendanceAction({ action:'issueCard',personId:personByMember.get(member.id) })}>Issue QR card</button> : member.active !== false &&
-                <button onClick={() => setLinking(member.id)}>Connect to kiosk</button>}
+                <button aria-haspopup="dialog" onClick={() => { setError(''); setLinking(member.id); }}>Connect to kiosk</button>}
               <button disabled={busy} onClick={() => saveRow('members',{ ...member, active:member.active === false })}>{member.active === false ? 'Activate' : 'Set inactive'}</button>
               <button disabled={busy} onClick={() => {
                 if (linkedMembers.has(member.id) || office.attend.some((row) => row.presentIds.includes(member.id)) || office.giving.some((row) => row.memberId === member.id)) {
@@ -317,12 +345,11 @@ export default function TalisayOffice() {
                 }
                 removeRow('members',member);
               }}>Remove</button></div>
-          </li>)}
-          {standalonePeople.map((person) => <li key={'person-' + person.id}>
+          </li> : <li key={'person-' + person.id}>
             <div><strong>{person.name}</strong><small>{person.kind} · {person.code}</small></div>
             <button disabled={busy} onClick={() => attendanceAction({ action:'issueCard',personId:person.id })}>Issue QR card</button>
-          </li>)}</ul>
-          {members.length === 0 && standalonePeople.length === 0 && <p>No members or visitors yet.</p>}
+          </li>)}</ul>}
+          </SearchPage>
         </section>}
         {tab === 'LEAD' && <LeadPanel members={members} busy={busy} commit={(row) => saveRow('members',row)} />}
         {tab === 'Services' && <ServicesPanel services={services} busy={busy} send={attendanceAction}
@@ -333,7 +360,9 @@ export default function TalisayOffice() {
             send={attendanceAction} selected={selectedService} setSelected={setSelectedService}
             openServices={() => choose('Services')} displayName={displayName} />
           {office.attend.length > 0 && <section className="panel"><details><summary>Imported attendance archive</summary>
-            <ul>{office.attend.map((row) => <li key={row.id}>{row.service} · {row.date} · {row.presentIds.length} present</li>)}</ul>
+            <SearchPage items={office.attend} label="Search archived attendance" searchText={(row) => row.service + ' ' + row.date}>
+              {(rows) => <ul className="rows">{rows.map((row) => <li key={row.id}>{row.service} · {row.date} · {row.presentIds.length} present</li>)}</ul>}
+            </SearchPage>
           </details></section>}
         </>}
         {tab === 'Giving' && <section className="panel">
@@ -354,18 +383,19 @@ export default function TalisayOffice() {
                 ? [...members, { id: row.memberId, name: row.memberName || 'Historical member' }]
                 : members} value={row?.memberId ?? ''} />
               <label>Giving type<select name="category" defaultValue={row?.category ?? 'OFFERING'}><option value="OFFERING">Offering</option><option value="TITHES">Tithes</option></select></label>
-              <label>Offering category<select name="subCategory" defaultValue={row?.subCategory ?? ''}><option value="">Choose a category</option>
-                {office.cats.offeringTypes.map((category) => <option key={category}>{category}</option>)}
-              </select></label>
+              <SearchSelect label="Offering category" name="subCategory" defaultValue={row?.subCategory ?? ''}
+                placeholder="Choose a category" items={office.cats.offeringTypes.map((category) => ({ value:category, label:category }))} />
               <label>Amount (₱)<input name="amount" type="number" min="0.01" step="0.01" required defaultValue={row?.amount} /></label>
               <div className="actions full"><Submit busy={busy}>Save giving</Submit><button type="button" onClick={() => setEditing(null)}>Cancel</button></div>
             </form>;
           })()}
           {controls}
-          <ul className="rows">{giving.map((row) => <li key={row.id}><div><strong>{lookup.get(row.memberId)?.name ?? (row.memberName || 'Anonymous')}</strong>
+          <SearchPage key={period + selectedMonth} items={giving} label="Search giving" empty="No giving recorded in this period."
+            searchText={(row) => [lookup.get(row.memberId)?.name ?? row.memberName ?? 'Anonymous',row.date,row.category,row.type,row.subCategory,row.amount].join(' ')}>
+          {(rows) => <ul className="rows">{rows.map((row) => <li key={row.id}><div><strong>{lookup.get(row.memberId)?.name ?? (row.memberName || 'Anonymous')}</strong>
             <small>{row.date} · {row.category ?? row.type}{row.subCategory ? ' · '+row.subCategory : ''}</small></div><strong>{money.format(row.amount)}</strong>
-            <div className="actions"><button onClick={() => setEditing(row.id)}>Edit</button><button disabled={busy} onClick={() => removeRow('giving',row)}>Remove</button></div></li>)}</ul>
-          {giving.length === 0 && <p>No giving recorded in this period.</p>}
+            <div className="actions"><button onClick={() => setEditing(row.id)}>Edit</button><button disabled={busy} onClick={() => removeRow('giving',row)}>Remove</button></div></li>)}</ul>}
+          </SearchPage>
         </section>}
         {tab === 'Monthly summary' && <section>
           <label className="search">Month<input type="month" value={selectedMonth} onChange={(event) => setMonth(event.target.value)} /></label>
@@ -383,8 +413,11 @@ export default function TalisayOffice() {
             <label>Celebration<select aria-label="Celebration" value={celebrationKind} onChange={(event) => setCelebrationKind(event.target.value)}><option value="birthday">Birthdays</option><option value="anniversaryDate">Anniversaries</option></select></label>
             <label>Show<select aria-label="Show celebrations" value={celebrationWindow} onChange={(event) => setCelebrationWindow(event.target.value)}><option value="all">All</option><option value="month">This month</option><option value="next">Upcoming 30 days</option></select></label>
           </div>
-          <ul className="rows">{celebrations.map((member) => <li key={member.id}><strong>{member.name}</strong><span>{member[celebrationKind].slice(5)}</span></li>)}</ul>
-          {celebrations.length === 0 && <p>No celebrations in this view.</p>}
+          <SearchPage key={celebrationKind + celebrationWindow} items={celebrations} label="Search celebrations"
+            empty="No celebrations in this view." searchText={(member) => member.name + ' ' + member[celebrationKind]}>
+            {(rows) => <ul className="rows">{rows.map((member) => <li key={member.id}><strong>{member.name}</strong>
+              <span>{member[celebrationKind].slice(5)}</span></li>)}</ul>}
+          </SearchPage>
         </section>}
         {tab === 'Categories' && <div className="office-grid">{Object.entries(categoryNames).map(([key,label]) => <section className="panel" key={key}>
           <h2>{label}</h2>
@@ -395,8 +428,10 @@ export default function TalisayOffice() {
           })}>
             <label>New category<input name="category" required maxLength={90} /></label><Submit busy={busy}>Add</Submit>
           </form>
-          <ul className="rows">{office.cats[key].map((value) => <li key={value}>{value}
-            <button disabled={busy} onClick={() => save({ ...office, cats:{ ...office.cats, [key]:office.cats[key].filter((entry) => entry !== value) } })}>Remove</button></li>)}</ul>
+          <SearchPage items={office.cats[key]} label={`Search ${label.toLowerCase()}`} empty="No categories yet." pageSize={6}>
+            {(rows) => <ul className="rows">{rows.map((value) => <li key={value}>{value}
+            <button disabled={busy} onClick={() => save({ ...office, cats:{ ...office.cats, [key]:office.cats[key].filter((entry) => entry !== value) } })}>Remove</button></li>)}</ul>}
+          </SearchPage>
         </section>)}</div>}
         {tab === 'Backup' && <section className="panel form">
           <h2>Backup review</h2><p>Use a synthetic or redacted version 4 JSON export for testing.</p>
@@ -405,7 +440,7 @@ export default function TalisayOffice() {
           {file && <div className="form"><p>{file.stats.members} members · {file.stats.attendance} attendance records · {file.stats.giving} giving records</p>
             <p>{file.stats.unresolved} unresolved member links</p>
             <button className="primary" disabled={busy} onClick={() => {
-              if (window.confirm('Replace the DFCCI Office review records with this backup?')) save(file.backup,'Review backup imported.');
+              if (window.confirm(`Replace the review records for ${churchName} with this backup?`)) save(file.backup,'Review backup imported.');
             }}>Import into review workspace</button>
             <button onClick={() => setFile(null)}>Cancel import</button>
           </div>}

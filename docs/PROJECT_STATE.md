@@ -440,3 +440,29 @@ Added `tools/reset-staff-account.sh` for authorized operators to reset the exist
 ## DFCCI web favicon
 
 Set the shared Next.js layout favicon to the supplied church logo already served by the web app. Ran `npm run build` and `git diff --check`. Restarted the local preview and verified the generated icon link on the office, staff sign-in and kiosk routes and the JPEG response. No records, contracts or VPS changes.
+
+## Staff search and pagination
+
+Added shared search and paging to the members and visitors directory, LEAD members and history, additional tracked items, services, attendance, imported archives, giving, celebrations and category lists. Long service, member, kiosk profile and offering-category pickers can also be searched and paged. Page sizes are five to ten rows depending on the list. The public kiosk lookup retains its existing limited suggestions. No data, schema or authority changes.
+
+Ran `npm test` (14 passing on main), `npm run build` and `git diff --check`. The first browser pass exposed a selector-label regression. Added an explicit accessible name and reran successfully. Disposable Chromium at mobile width verified seven list areas, changing pages, searching across pages and using a filtered picker for staffed check-in. The running local and Wi-Fi instances were on the face branch. The main build briefly superseded their shared static bundle, so rebuilt both instances from an isolated checkout of the face branch with the list patch applied. Its 16 tests and build passed. Verified local assets, staff directory pagination, active face policy and enrollment controls, and HTTPS kiosk access. No branch switch, commit, VPS change or user record change.
+
+## Disable face controls in the running Mac preview
+
+The face-only source stash did not stop the previously running feature build. After the requester reported visible enrollment and evaluation controls, restarted the Mac preview without face model or enrollment configuration. Verified that both face endpoints report disabled or unavailable, and that staff directory pagination works without the face controls in Chromium. No stored templates, enrollment settings on disk, member records, attendance, stash entries, or VPS changes.
+
+## Member, visitor and kiosk connection dialogs
+
+Added a shared native dialog in `apps/web/app/form-dialog.jsx` and used it in the office and kiosk pages. Staff can add a member, register a visitor or connect a member to the kiosk from a dialog. Kiosk registration keeps its attendance confirmation and QR download in the same dialog. Save errors appear inside the open dialog. The changes are limited to the web UI and shared stylesheet.
+
+On main, `npm test` passed 14 tests and `npm run build` passed. The existing Mac preview variant built successfully in an isolated checkout. A mobile-width Playwright Chromium run with a disposable synthetic database verified staff member and visitor registration, kiosk profile linking, Escape and Cancel, and signed-out kiosk registration with a downloadable QR card and one persisted attendance record. These checks supplement S04/T04 and S06/T06. Restarted the loopback Mac preview on port 3040, confirmed its kiosk responds and verified that face check-in remains disabled. No church data was used for testing. Wi-Fi and VPS builds, physical devices and assistive technology were outside this verification. Release gates remain open for human review.
+
+Member **Edit** now reuses the office registration dialog and shows save errors inside it. The isolated preview build initially failed to resolve symlinked dependencies. Installing them locally with `npm ci --no-audit --no-fund` fixed the build. On main, `npm test` passed 14 tests and `npm run build` passed. Mobile-width Chromium verified prefilled values, Cancel, persistence after reload, and preserved kiosk linkage using synthetic records (S05/T05). Reran the earlier registration, linkage, QR and attendance checks successfully. Restarted the Mac loopback preview, confirmed HTTP 200 for the office and verified that face check-in remains disabled. Wi-Fi and VPS releases and human review remain pending.
+
+## DFCCI Talisay display name
+
+Replaced “DFCCI Office” with “DFCCI Talisay” in the office heading, masthead, navigation label, backup confirmation, office API messages and recovery email subject. Changed `app/talisay/page.jsx`, `app/api/talisay/route.js` and `lib/recovery-mail.mjs` under `apps/web`. Ran `npm test` (14 passing), `npm run build` on main and the isolated Mac preview, and `git diff --check`. Verified the new heading over HTTP after restarting the Mac preview. This is a copy change with no new requirement or test case. Live email delivery, Wi-Fi and VPS deployment were outside this check. Release gates remain open.
+
+## Full church name beside the logo
+
+Introduced a shared church name and logo component for the office, staff and kiosk headers. Used the full name in page metadata, backup and office messages, and the recovery email subject. The header wraps for narrow screens. Changed `app/church-brand.jsx`, `lib/church-name.mjs`, the three web pages, shared stylesheet and layout, office API and backup validation messages, and recovery mail. Ran `npm test` (14 passing), `npm run build` on both web builds, and `git diff --check`. After restarting the Mac preview, Chromium verified the full name and page title on the kiosk, signed-out office and staff pages at 320 and 1280 pixels without horizontal overflow. This branding update changes no contracts or requirement cases. Signed-in layout, physical devices, live email delivery, Wi-Fi and VPS were outside the browser check. Release gates remain open.

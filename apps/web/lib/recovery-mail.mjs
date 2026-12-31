@@ -1,3 +1,4 @@
+import { churchName } from './church-name.mjs';
 import nodemailer from 'nodemailer';
 
 export function recoveryMailConfig(env = process.env) {
@@ -15,7 +16,7 @@ export function recoveryMessage(config, origin, code) {
   return {
     from: config.sender,
     to: config.address,
-    subject: 'DFCCI Office staff recovery',
+    subject: `${churchName} staff recovery`,
     text: 'Open this one-time link to recover your staff username or reset your passphrase. It expires in 30 minutes.\n\n' +
       link.href + '\n\nIf you did not request recovery, you can ignore this email.',
   };

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { SearchPage } from './search-page.jsx';
 import { canAdvance, graduated, leadFilters, leadLabel, leadLevels, leadStatuses, levelLabel,
   matchesLead, moveLead, normalizeLead, progress, setLeadEnrollment, setLeadItem } from '../../lib/lead.mjs';
 
@@ -24,6 +25,8 @@ function Track({ member, initial, onClose, save, busy }) {
   const [saveError, setSaveError] = useState(false);
   const dirty = lead !== saved;
   const engaged = lead.leadEnrolled;
+  const extraItems = Object.entries(lead.leadItems).filter(([key]) =>
+    !leadLevels.some(({ items }) => items.some(([itemKey]) => key === itemKey)));
 
   useEffect(() => { dialog.current.showModal(); }, []);
 
@@ -73,13 +76,15 @@ function Track({ member, initial, onClose, save, busy }) {
             checked={lead.leadItems[key] === status} onChange={() => changeItem(key, status, level)} />{status}</label>)}
         </fieldset>)}
       </section>)}
-      {Object.keys(lead.leadItems).some((key) => !leadLevels.some(({ items }) => items.some(([itemKey]) => key === itemKey))) &&
-        <section className="lead-level"><h3>Additional tracked items</h3>
-          {Object.entries(lead.leadItems).filter(([key]) => !leadLevels.some(({ items }) => items.some(([itemKey]) => key === itemKey))).map(([key, status]) =>
+      {extraItems.length > 0 && <section className="lead-level"><h3>Additional tracked items</h3>
+        <SearchPage label="Search tracked items" pageSize={6} items={extraItems}
+          searchText={([key,status]) => key + ' ' + status}>
+          {(rows) => rows.map(([key, status]) =>
             <label key={key}>{key}<select value={status} disabled={busy} onChange={(event) => changeItem(key, event.target.value, 0)}>
               {[...new Set([...leadStatuses, status])].map((option) => <option key={option}>{option}</option>)}
             </select></label>)}
-        </section>}
+        </SearchPage>
+      </section>}
       <div className="lead-add-item"><label>Add a progress item<input value={additionalItem} maxLength={90}
         onChange={(event) => setAdditionalItem(event.target.value)} /></label>
         <button disabled={busy || !additionalItem.trim() || Object.hasOwn(lead.leadItems, additionalItem.trim())} onClick={() => {
@@ -101,11 +106,13 @@ function Track({ member, initial, onClose, save, busy }) {
         if (window.confirm('Remove from LEAD? Saved item progress is kept for re-enrollment.')) setLead(setLeadEnrollment(lead, false, date()));
       }}>Remove from LEAD</button></div>
     </> : <p><button disabled={busy} onClick={() => setLead(setLeadEnrollment(lead, true, date()))}>Enroll in LEAD</button></p>}
-    {lead.leadHistory.length > 0 && <section className="lead-level"><h3>Progress history</h3><ol>
-      {lead.leadHistory.map((entry, index) => entry && <li key={index}>
+    {lead.leadHistory.length > 0 && <section className="lead-level"><h3>Progress history</h3>
+      <SearchPage items={lead.leadHistory.filter(Boolean)} label="Search progress history" pageSize={6}
+        searchText={(entry) => [entry.from,entry.to,entry.date].join(' ')}>
+      {(rows,start) => <ol start={start+1}>{rows.map((entry, index) => <li key={index}>
         {String(entry.from ?? '')} → {String(entry.to ?? '')} · {String(entry.date ?? '')}
-      </li>)}
-    </ol></section>}
+      </li>)}</ol>}
+      </SearchPage></section>}
     <footer className="lead-dialog-foot">
       {engaged && lead.leadLevel < graduated && <button disabled={busy || !canAdvance(lead)} onClick={advance}>Move to Next Level</button>}
       <button className="primary" disabled={busy || !dirty} onClick={async () => {
@@ -120,26 +127,24 @@ function Track({ member, initial, onClose, save, busy }) {
 
 export function LeadPanel({ members, commit, busy }) {
   const [filter, setFilter] = useState('enrolled');
-  const [query, setQuery] = useState('');
   const [tracking, setTracking] = useState(null);
   const roster = members.map((member) => ({ member, lead: normalizeLead(member) }));
-  const visible = roster.filter(({ member, lead }) => matchesLead(lead, filter) &&
-    member.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = roster.filter(({ lead }) => matchesLead(lead, filter));
   const save = (member, lead) => commit({ ...member, ...lead, lead: leadLabel(lead) });
   return <section className="lead-workspace">
     <div className="lead-filters" aria-label="LEAD filters">{leadFilters.map(([key, label]) =>
       <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
         <span>{label}</span><strong>{roster.filter(({ lead }) => matchesLead(lead, key)).length}</strong>
       </button>)}</div>
-    <label className="search">Search LEAD members<input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <details className="panel"><summary>LEAD Structure</summary><div className="office-grid">
       {leadLevels.map(({ level, name, purpose, items }) => <section key={level} className="lead-level">
         <h3>LEAD {level} · {name}</h3><p>{purpose}</p><ul>{items.map(([key, label]) => <li key={key}>{label}</li>)}</ul>
       </section>)}
     </div></details>
-    <p role="status">Showing {visible.length} of {members.length} members</p>
-    {visible.length === 0 && <p>No matching members. Use Not Enrolled to find people to enroll.</p>}
-    {visible.map(({ member, lead }) => <article className="panel lead-card" key={member.id}>
+    <SearchPage key={filter} items={visible} label="Search LEAD members" pageSize={5}
+      empty="No members in this filter. Use Not Enrolled to find people to enroll."
+      searchText={({ member }) => [member.name,member.status].join(' ')}>
+    {(rows) => rows.map(({ member, lead }) => <article className="panel lead-card" key={member.id}>
       <div className="panel-heading"><div><h2>{member.name}</h2><small>{member.status || 'No role'}</small></div><span className="state">{leadLabel(lead)}</span></div>
       {lead.leadEnrolled && <>
         <div className="actions">{leadLevels.map(({ level }) => {
@@ -161,6 +166,7 @@ export function LeadPanel({ members, commit, busy }) {
         }}>Move to Next Level</button>}
       </div>
     </article>)}
+    </SearchPage>
     {tracking && roster.filter(({ member }) => member.id === tracking).map(({ member, lead }) =>
       <Track key={member.id} member={member} initial={lead} busy={busy} onClose={() => setTracking(null)} save={save} />)}
   </section>;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { SearchPage, SearchSelect } from './search-page.jsx';
 
 const zone = 'Asia/Manila';
 const dateTime = new Intl.DateTimeFormat('en-PH', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' });
@@ -23,8 +24,9 @@ export function ServicesPanel({ services, send, busy, selectService }) {
       </form>
     </section>
     <section className="panel"><h2>Service register</h2>
-      {services.length === 0 && <p>No services scheduled yet.</p>}
-      <ul className="rows">{services.map((item) => <li key={item.id}>
+      <SearchPage items={services} label="Search services" empty="No services scheduled yet."
+        searchText={(item) => [item.name,dateTime.format(item.starts_at),serviceState(item)].join(' ')}>
+      {(rows) => <ul className="rows">{rows.map((item) => <li key={item.id}>
         <div><strong>{item.name}</strong><small>{dateTime.format(item.starts_at)}</small></div>
         <span className="state">{serviceState(item)}</span>
         <div className="actions">
@@ -34,7 +36,8 @@ export function ServicesPanel({ services, send, busy, selectService }) {
           {item.state === 'Open' && <button disabled={busy} onClick={() => send({ action: 'close', serviceId: item.id })}>Close check-in</button>}
           <button disabled={busy} onClick={() => selectService(item.id)}>View attendance</button>
         </div>
-      </li>)}</ul>
+      </li>)}</ul>}
+      </SearchPage>
     </section>
   </>;
 }
@@ -45,21 +48,25 @@ export function AttendancePanel({ services, people, attendance, send, busy, sele
   const records = attendance.filter((record) => record.service_id === service?.id);
   return <>
     {service ? <section className="panel">
-      <div className="panel-heading"><label>Service<select aria-label="Attendance service" value={service.id} onChange={(event) => { setSelected(Number(event.target.value)); setReversing(null); }}>
-        {services.map((item) => <option key={item.id} value={item.id}>{item.name} · {dateTime.format(item.starts_at)}</option>)}
-      </select></label><span className="state">{serviceState(service)}</span></div>
+      <div className="panel-heading">
+        <SearchSelect label="Attendance service" value={service.id}
+          items={services.map((item) => ({ value:item.id, label:`${item.name} · ${dateTime.format(item.starts_at)}` }))}
+          onChange={(id) => { setSelected(Number(id)); setReversing(null); }} />
+        <span className="state">{serviceState(service)}</span>
+      </div>
       {serviceState(service) === 'Open' && <form className="form inline-form" key={service.id} onSubmit={(event) => {
         event.preventDefault();
         const values = new FormData(event.currentTarget);
         send({ action: 'checkIn', serviceId: service.id, personId: Number(values.get('person')) });
       }}>
-        <label>Person<select name="person" aria-label="Person" defaultValue="" required><option value="" disabled>Choose a registered person</option>
-          {people.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.code}</option>)}
-        </select></label>
+        <SearchSelect label="Person" name="person" required placeholder="Choose a registered person"
+          items={people.map((person) => ({ value:person.id, label:`${person.name} · ${person.code}` }))} />
         <button className="primary" disabled={busy || people.length === 0}>{busy ? 'Saving…' : 'Confirm check-in'}</button>
       </form>}
       <h2>Confirmed attendance <span className="count">{service.present}</span></h2>
-      {records.length ? <ul className="rows">{records.map((record) => <li key={record.person_id}>
+      <SearchPage key={service.id} items={records} label="Search check-ins" empty="No attendance recorded for this service."
+        searchText={(record) => [displayName(record),record.code,dateTime.format(record.recorded_at),record.reason].join(' ')}>
+      {(rows) => <ul className="rows">{rows.map((record) => <li key={record.person_id}>
         <div><strong>{displayName(record)}</strong><small>{record.code} · {dateTime.format(record.recorded_at)}</small>
           {record.reason && <small>Reversed · {record.reason}</small>}</div>
         {!record.reason && <button disabled={busy} onClick={() => setReversing(record.person_id)}>Reverse</button>}
@@ -72,7 +79,8 @@ export function AttendancePanel({ services, people, attendance, send, busy, sele
           <button className="primary" disabled={busy}>Confirm reversal</button>
           <button type="button" onClick={() => setReversing(null)}>Cancel</button>
         </form>}
-      </li>)}</ul> : <p>No attendance recorded for this service.</p>}
+      </li>)}</ul>}
+      </SearchPage>
     </section> : <section className="panel"><p>No services are available.</p><button className="primary" onClick={() => openServices()}>Schedule a service</button></section>}
   </>;
 }

@@ -1,6 +1,9 @@
 'use client';
 
+import { ChurchBrand } from '../church-brand.jsx';
 import { useEffect, useRef, useState } from 'react';
+
+import { FormDialog } from '../form-dialog.jsx';
 
 const endpoint = '/api/attendance';
 const serviceDate = new Intl.DateTimeFormat('en-PH', {
@@ -165,10 +168,12 @@ export default function Kiosk() {
   }
 
   const canCheckIn = Boolean(service);
+  const registering = step === 'register' && canCheckIn;
+  const registered = step === 'registered' && Boolean(card);
+  const registrationOpen = registering || registered;
   return <div className="shell">
     <header className="masthead">
-      <div className="brand"><img src="/dfcci-logo.jpg" alt="" width="56" height="56" /><strong>DFCCI</strong>
-        </div>
+      <ChurchBrand />
       <button onClick={() => perform('kiosk.staffSignIn')} disabled={busy}>Staff sign-in</button>
     </header>
     <main className="public-kiosk" aria-busy={busy}>
@@ -183,10 +188,10 @@ export default function Kiosk() {
         <img className="church-visual" src="/dfcci-church.jpg" alt="Front of the DFCCI church" width="476" height="360" />
       </div>
 
-      {error && <p className="notice error" role="alert">{error}</p>}
-      {message && <p className="notice" role="status">{message}{!card && <> <button onClick={reset}>Done</button></>}</p>}
+      {error && !registrationOpen && <p className="notice error" role="alert">{error}</p>}
+      {message && !registrationOpen && <p className="notice" role="status">{message}{!card && <> <button onClick={reset}>Done</button></>}</p>}
 
-      {step === 'welcome' && canCheckIn && <>
+      {(step === 'welcome' || registrationOpen) && canCheckIn && <>
         <h2>How would you like to <em>check in?</em></h2>
         <div className="kiosk-choices">
           <button className="kiosk-choice" onClick={() => { reset(); setStep('card'); }} disabled={busy}>
@@ -200,7 +205,7 @@ export default function Kiosk() {
             <span className="choice-arrow" aria-hidden="true">›</span>
           </button>
         </div>
-        <button className="kiosk-register" disabled={busy} onClick={() => { reset(); setStep('register'); }}>Register as a member or visitor</button>
+        <button className="kiosk-register" aria-haspopup="dialog" disabled={busy} onClick={() => { reset(); setStep('register'); }}>Register as a member or visitor</button>
       </>}
 
       {step === 'search' && service && <section className="panel kiosk-task"><h2>Find my name</h2>
@@ -259,8 +264,9 @@ export default function Kiosk() {
           {busy ? 'Saving…' : 'Confirm check-in'}</button><button disabled={busy} onClick={reset}>Cancel</button></div>
       </section>}
 
-      {step === 'register' && service && <section className="panel kiosk-task"><h2>Register as a member or visitor</h2>
-        <form className="form" onSubmit={(event) => {
+      {registrationOpen && <FormDialog title={registered ? 'Your QR check-in card' : 'Register as a member or visitor'}
+        dismiss={reset} busy={busy} error={error}>
+        {registering && <form className="form" onSubmit={(event) => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
           perform('kiosk.register', { serviceId: service.id, name: fields.get('name'), code: fields.get('code'), kind: fields.get('kind'), agreed: fields.has('agreed') });
@@ -271,17 +277,17 @@ export default function Kiosk() {
           <label className="checkbox"><input name="agreed" type="checkbox" required />I agree to register and check in for {service.name}</label>
           <div className="actions"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Register and check in'}</button>
             <button type="button" disabled={busy} onClick={reset}>Cancel</button></div>
-        </form>
-      </section>}
-      {step === 'registered' && card && <section className="panel kiosk-task">
-        <h2>Your QR check-in card</h2>
-        <img className="card-image" src={card.image} width="220" height="220" alt="Your web QR check-in card" />
-        <p className="card-code">{card.code}</p>
-        <div className="actions">
-          <a className="button-link" href={card.image} download="dfcci-qr-card.png">Download QR card</a>
-          <button className="primary" onClick={reset}>Done</button>
-        </div>
-      </section>}
+        </form>}
+        {registered && <>
+          {message && <p className="notice" role="status">{message}</p>}
+          <img className="card-image" src={card.image} width="220" height="220" alt="Your web QR check-in card" />
+          <p className="card-code">{card.code}</p>
+          <div className="actions">
+            <a className="button-link" href={card.image} download="dfcci-qr-card.png">Download QR card</a>
+            <button className="primary" onClick={reset}>Done</button>
+          </div>
+        </>}
+      </FormDialog>}
       <p className="kiosk-note">You’re welcome to attend without checking in.</p>
     </main>
   </div>;

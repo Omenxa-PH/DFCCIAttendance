@@ -1,3 +1,4 @@
+import { churchName } from '../../../lib/church-name.mjs';
 import { officePreviewAllowed, previewAccess, previewRejection } from '../../../lib/preview-access.mjs';
 import { reviewStore, sessionName } from '../../../lib/review-store.mjs';
 import { InputError } from '../../../lib/store.mjs';
@@ -10,13 +11,13 @@ async function handle(request, write) {
   try {
     const access = previewAccess(request.headers);
     if (access.status) return previewRejection(access.status);
-    if (!officePreviewAllowed(access)) return reply({ error: 'DFCCI Office is unavailable on this preview host.' }, 403);
+    if (!officePreviewAllowed(access)) return reply({ error: `${churchName} is unavailable on this preview host.` }, 403);
     const store = reviewStore();
     if (!store.authenticated(request.cookies.get(sessionName)?.value)) {
       return reply({ error: 'Sign in to open the office workspace.' }, 401);
     }
     if (!write) return reply({ ...store.office(), kiosk: store.officeAttendance() });
-    if (request.headers.get('origin') !== access.origin) return reply({ error: 'Open DFCCI Office on this host before saving.' }, 403);
+    if (request.headers.get('origin') !== access.origin) return reply({ error: `Open ${churchName} on this host before saving.` }, 403);
     if (Number(request.headers.get('content-length')) > maxBackupSize + 128) {
       return reply({ error: 'Backup exceeds the review size limit.' }, 413);
     }
