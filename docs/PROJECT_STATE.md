@@ -516,3 +516,9 @@ Ran `npm test` (16 passing), `npm run build` on both builds and `git diff --chec
 Added opt-in automatic kiosk opening for one-off services and weekly batches, plus a toggle on upcoming services. The kiosk uses the existing polling cycle and remains limited to one service, with active staff assignment taking precedence. Changed the Services panel, attendance API, store and store regression test. [ADR-0017](decisions/ADR-0017-automatic-kiosk-windows.md) records storage compatibility, window precedence and rollback. No production service settings were changed.
 
 Ran `npm test` (17 passing), `npm run build` on both builds and `git diff --check`. Controlled-clock coverage verified start, expiry, overlapping staff assignment, early closure and opt-out. Chromium with synthetic data verified that an already-open kiosk picked up a service automatically and returned to the closed screen when staff closed it. This supplements S08/T08 and S10/T10. Restarted and verified the Mac kiosk preview. Wi-Fi, VPS and human release review remain pending.
+
+## Service register status alignment
+
+Scoped the layout change to the service register in `apps/web/app/talisay/service-panels.jsx` and `apps/web/app/globals.css`. Each row uses a fixed status column, with actions on the right when space permits and below the details at narrow widths. No state, data or contract change.
+
+Ran `npm test` (17 passing), `npm run build` on both builds and `git diff --check`. Chromium with synthetic Closed, Open and Scheduled rows verified identical badge positions, action placement and no horizontal overflow at 1280, 390 and 320 pixels. This supplements the responsive UI coverage in S17/T17. Restarted the Mac preview and confirmed the office response. Wi-Fi and VPS deployment, physical-device checks and release review remain pending.

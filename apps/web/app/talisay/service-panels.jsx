@@ -34,7 +34,7 @@ export function ServicesPanel({ services, send, busy, selectService }) {
     <section className="panel"><h2>Service register</h2>
       <SearchPage items={services} label="Search services" empty="No services scheduled yet."
         searchText={(item) => [item.name,dateTime.format(item.starts_at),serviceState(item)].join(' ')}>
-      {(rows) => <ul className="rows">{rows.map((item) => <li key={item.id}>
+      {(rows) => <ul className="rows service-register">{rows.map((item) => <li key={item.id}>
         <div><strong>{item.name}</strong><small>{dateTime.format(item.starts_at)}</small></div>
         <span className="state">{serviceState(item)}</span>
         <div className="actions">

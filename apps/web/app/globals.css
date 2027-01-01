@@ -196,3 +196,13 @@ button:disabled{cursor:default;opacity:.6}
 .member-age-filter legend span,.member-age-filter button span{font-weight:400}
 .member-age-filter button{background:var(--paper);border-color:var(--line)}
 .member-age-filter button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:white}
+
+.service-register{container-type:inline-size}
+.service-register>li{display:grid;grid-template-columns:minmax(0,1fr) 8rem}
+.service-register>li>div:first-child{overflow-wrap:anywhere}
+.service-register>li>.state{justify-self:start}
+.service-register>li>.actions{grid-column:1/-1}
+@container (min-width:640px){
+ .service-register>li{grid-template-columns:minmax(0,1fr) 8rem minmax(0,1.4fr)}
+ .service-register>li>.actions{grid-column:3;justify-content:flex-end}
+}
