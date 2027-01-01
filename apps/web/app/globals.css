@@ -190,3 +190,9 @@ button:disabled{cursor:default;opacity:.6}
 .member-photo-field img{flex:none;object-fit:cover;border-radius:8px;background:white}
 .member-photo-field label{flex:1 1 180px;min-width:0}
 .member-photo-field input{max-width:100%}
+
+.member-age-filter{min-width:0;border:0;padding:0;margin:0 0 18px}
+.member-age-filter legend{padding:0 0 8px;font-weight:750}
+.member-age-filter legend span,.member-age-filter button span{font-weight:400}
+.member-age-filter button{background:var(--paper);border-color:var(--line)}
+.member-age-filter button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:white}

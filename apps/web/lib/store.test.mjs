@@ -140,3 +140,62 @@ test('email recovery links expire, are scoped to the configured address, and wor
     store.close();
   }
 });
+
+test('weekly service batches use Manila dates, skip existing occurrences, and leave kiosks closed', () => {
+  const store = createStore(':memory:');
+  try {
+    const first = { name:'Synthetic early service', startsAt:'2027-01-31T00:15:00+08:00' };
+    store.schedule(first);
+    const existingId = store.snapshot().services[0].id;
+    assert.deepEqual(store.scheduleMonth(first), { scheduled:4, skipped:1 });
+    assert.deepEqual(store.scheduleMonth({ ...first, name:'synthetic early service' }), { scheduled:0, skipped:5 });
+    const services = store.snapshot().services.reverse();
+    assert.equal(services[0].id, existingId);
+    assert.deepEqual(services.map((row) => new Date(row.starts_at).toISOString()), [
+      '2027-01-30T16:15:00.000Z', '2027-02-06T16:15:00.000Z', '2027-02-13T16:15:00.000Z',
+      '2027-02-20T16:15:00.000Z', '2027-02-27T16:15:00.000Z',
+    ]);
+    assert.ok(services.every((row) => row.state === 'Scheduled'));
+    assert.equal(store.kioskInfo().service, null);
+    assert.throws(() => store.scheduleMonth({ ...first, startsAt:'2027-02-30T09:00:00+08:00' }), /valid service date/);
+    assert.equal(store.snapshot().services.length, 5);
+  } finally {
+    store.close();
+  }
+});
+
+test('automatic kiosk windows start and end at scheduled times and yield to a staff assignment', () => {
+  const starts = Date.parse('2027-01-03T01:00:00Z');
+  let now = starts - 60_000;
+  const store = createStore(':memory:', () => now);
+  try {
+    store.scheduleMonth({ name:'Weekly auto service', startsAt:'2027-01-03T09:00:00+08:00', autoOpen:true });
+    store.schedule({ name:'Manual service', startsAt:new Date(starts).toISOString() });
+    const manual = store.snapshot().services.find(({ name }) => name === 'Manual service').id;
+    store.register({ name:'Synthetic attendee', code:'AUTO-1', kind:'Member', agreed:true });
+    assert.equal(store.kioskInfo().service, null);
+    assert.throws(() => store.kioskSearchCheckIn(1, 'AUTO-1'), /window has ended/);
+
+    now = starts;
+    assert.equal(store.kioskInfo().service.id, 1);
+    assert.equal(store.snapshot().services.find(({ id }) => id === 1).state, 'Open');
+    assert.equal(store.kioskSearchCheckIn(1, 'AUTO-1'), 'Attendance recorded.');
+    store.setState(manual, 'Open');
+    assert.equal(store.kioskInfo().service.id, manual);
+    store.setState(manual, 'Closed');
+    assert.equal(store.kioskInfo().service.id, 1);
+    store.setState(1, 'Closed');
+    assert.equal(store.kioskInfo().service, null);
+
+    now = starts + 7 * 24 * 3_600_000;
+    assert.equal(store.kioskInfo().service.id, 2);
+    now += 3_600_000;
+    assert.equal(store.kioskInfo().service, null);
+    store.setAutoOpen(3, false);
+    now = starts + 14 * 24 * 3_600_000;
+    assert.equal(store.kioskInfo().service, null);
+    assert.equal(store.snapshot().services.find(({ id }) => id === 3).state, 'Scheduled');
+  } finally {
+    store.close();
+  }
+});

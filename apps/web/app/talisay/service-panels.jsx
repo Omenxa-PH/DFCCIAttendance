@@ -17,11 +17,17 @@ export function ServicesPanel({ services, send, busy, selectService }) {
         event.preventDefault();
         const form = event.currentTarget;
         const values = new FormData(form);
-        if (await send({ action: 'schedule', name: values.get('name'), startsAt: `${values.get('date')}T${values.get('time')}:00+08:00` })) form.reset();
+        const action = values.get('repeat') === 'monthly-window' ? 'scheduleMonth' : 'schedule';
+        if (await send({ action, autoOpen: values.has('autoOpen'), name: values.get('name'), startsAt: `${values.get('date')}T${values.get('time')}:00+08:00` })) form.reset();
       }}>
         <label>Service name<input name="name" required maxLength={100} /></label>
         <label>Date<input name="date" type="date" defaultValue={defaultDate()} required /></label>
         <label>Time<input name="time" type="time" defaultValue="09:00" required /></label>
+        <label>Repeat<select name="repeat" defaultValue="once">
+          <option value="once">One time</option>
+          <option value="monthly-window">Weekly for one month</option>
+        </select></label>
+        <label className="checkbox"><input type="checkbox" name="autoOpen" /> Open kiosk automatically for 60 minutes</label>
         <button className="primary" disabled={busy}>{busy ? 'Working…' : 'Schedule'}</button>
       </form>
     </section>
@@ -32,6 +38,10 @@ export function ServicesPanel({ services, send, busy, selectService }) {
         <div><strong>{item.name}</strong><small>{dateTime.format(item.starts_at)}</small></div>
         <span className="state">{serviceState(item)}</span>
         <div className="actions">
+          {item.state === 'Scheduled' && item.starts_at > Date.now() && <button disabled={busy}
+            aria-pressed={item.opens_at != null} onClick={() => send({ action:'setAutoOpen', serviceId:item.id, enabled:item.opens_at == null })}>
+            {item.opens_at == null ? 'Enable auto-open' : 'Disable auto-open'}
+          </button>}
           {item.state === 'Scheduled' && <button className="primary" disabled={busy}
             onClick={async () => { if (await send({ action: 'open', serviceId: item.id })) selectService(item.id); }}>Start check-in · 60 min</button>}
           {serviceState(item) === 'Open' && <button disabled={busy} onClick={async () => { if (await send({ action:'assignKiosk', serviceId:item.id })) window.open('/kiosk','_blank','noopener'); }}>Open service kiosk</button>}

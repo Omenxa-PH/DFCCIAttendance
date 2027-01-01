@@ -214,19 +214,69 @@ export function createStore(path, clock = Date.now) {
     return result.lastInsertRowid;
   }
 
+  function insertService(name, starts, autoOpen) {
+    db.prepare('INSERT INTO services(name,starts_at,opens_at,closes_at) VALUES(?,?,?,?)')
+      .run(name, starts, autoOpen ? starts : null, autoOpen ? starts + hour : null);
+  }
+
   function schedule(input) {
     const name = text(input.name, 'a service name');
     const starts = Date.parse(input.startsAt);
     if (!Number.isFinite(starts)) throw new InputError('Choose a service date and time.');
-    db.prepare('INSERT INTO services(name,starts_at) VALUES(?,?)').run(name, starts);
+    insertService(name, starts, input.autoOpen === true);
+  }
+
+  function scheduleMonth(input) {
+    const name = text(input.name, 'a service name');
+    if (typeof input.startsAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+08:00$/.test(input.startsAt)) {
+      throw new InputError('Choose a service date and time in Asia/Manila.');
+    }
+    const starts = Date.parse(input.startsAt);
+    const offset = 8 * hour;
+    const local = new Date(starts + offset);
+    if (!Number.isFinite(starts) || local.toISOString().slice(0, 19) !== input.startsAt.slice(0, 19)) {
+      throw new InputError('Choose a valid service date and time.');
+    }
+    const end = new Date(local);
+    end.setUTCMonth(end.getUTCMonth() + 2, 0);
+    end.setUTCDate(Math.min(local.getUTCDate(), end.getUTCDate()));
+    const week = 7 * 24 * hour;
+
+    return atomic(() => {
+      const find = db.prepare('SELECT id FROM services WHERE name=? COLLATE NOCASE AND starts_at=?');
+      let scheduled = 0;
+      let skipped = 0;
+      for (let start = starts; start <= end.getTime() - offset; start += week) {
+        if (find.get(name, start)) skipped++;
+        else {
+          insertService(name, start, input.autoOpen === true);
+          scheduled++;
+        }
+      }
+      return { scheduled, skipped };
+    });
+  }
+
+  function setAutoOpen(id, enabled) {
+    if (typeof enabled !== 'boolean') throw new InputError('Choose an automatic check-in setting.');
+    const change = db.prepare(`
+      UPDATE services SET opens_at=CASE WHEN ? THEN starts_at ELSE NULL END,
+        closes_at=CASE WHEN ? THEN starts_at+? ELSE NULL END
+      WHERE id=? AND state='Scheduled' AND starts_at>?
+    `).run(Number(enabled), Number(enabled), hour, id, clock());
+    if (!change.changes) throw new InputError('Automatic check-in can be changed for upcoming scheduled services.', 409);
   }
 
   function kioskInfo() {
+    const now = clock();
     const active = db.prepare(`
       SELECT s.id, s.name, s.starts_at, s.closes_at
-      FROM kiosk_assignment k JOIN services s ON s.id=k.service_id
-      WHERE k.slot=1 AND s.state='Open' AND s.opens_at<=? AND s.closes_at>?
-    `).get(clock(), clock());
+      FROM services s LEFT JOIN kiosk_assignment k ON k.slot=1 AND k.service_id=s.id
+      WHERE s.opens_at<=? AND s.closes_at>?
+        AND ((s.state='Open' AND k.slot=1) OR s.state='Scheduled')
+      ORDER BY (k.slot IS NOT NULL) DESC, s.opens_at, s.id
+      LIMIT 1
+    `).get(now, now);
     return { service: active ?? null };
   }
 
@@ -242,7 +292,8 @@ export function createStore(path, clock = Date.now) {
       const changed = state === 'Open'
         ? db.prepare("UPDATE services SET state='Open', opens_at=?, closes_at=? WHERE id=? AND state='Scheduled'")
             .run(now, now + hour, id).changes
-        : db.prepare("UPDATE services SET state='Closed' WHERE id=? AND state='Open'").run(id).changes;
+        : db.prepare(`UPDATE services SET state='Closed' WHERE id=? AND
+            (state='Open' OR (state='Scheduled' AND opens_at<=? AND closes_at>?))`).run(id, now, now).changes;
       if (!changed) throw new InputError('The service status changed. Refresh and try again.', 409);
       if (state === 'Open') {
         db.prepare('INSERT INTO kiosk_assignment VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET service_id=excluded.service_id').run(id);
@@ -262,7 +313,7 @@ export function createStore(path, clock = Date.now) {
   function activeService(serviceId) {
     const now = clock();
     const service = db.prepare('SELECT * FROM services WHERE id=?').get(serviceId);
-    if (!service || service.state !== 'Open' || now < service.opens_at || now >= service.closes_at) {
+    if (!service || service.state === 'Closed' || service.opens_at == null || now < service.opens_at || now >= service.closes_at) {
       throw new InputError('This service is outside its open check-in window.', 409);
     }
     return now;
@@ -502,6 +553,7 @@ export function createStore(path, clock = Date.now) {
   }
 
   function snapshot() {
+    const now = clock();
     return {
       people: db.prepare('SELECT * FROM people ORDER BY name, code').all(),
       services: db.prepare(`
@@ -509,7 +561,10 @@ export function createStore(path, clock = Date.now) {
         FROM services s LEFT JOIN attendance a ON a.service_id=s.id
         LEFT JOIN reversals r ON r.service_id=a.service_id AND r.person_id=a.person_id
         GROUP BY s.id ORDER BY s.starts_at DESC, s.id DESC
-      `).all(),
+      `).all().map((service) => {
+        if (service.state !== 'Scheduled' || service.opens_at == null || now < service.opens_at) return service;
+        return { ...service, state: now < service.closes_at ? 'Open' : 'Closed' };
+      }),
       attendance: db.prepare(`
         SELECT a.*, p.name, p.code, r.reason FROM attendance a
         JOIN people p ON p.id=a.person_id
@@ -519,5 +574,5 @@ export function createStore(path, clock = Date.now) {
     };
   }
 
-  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskPreview, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, scheduleMonth, setAutoOpen, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskPreview, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
 }

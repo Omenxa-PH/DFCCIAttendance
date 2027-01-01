@@ -498,3 +498,21 @@ Ran `npm test` (15 passing), `npm run build` on main and the isolated preview, a
 ## Photo on the confirmation screen
 
 Updated the kiosk page, attendance API and store so Confirm check-in fetches a read-only profile preview after name selection or QR card resolution. The thumbnail is optional. The API still validates the open service and revalidates the selection to save. Updated ADR-0015 to record the earlier disclosure and rollback. Ran `npm test` (15 passing), `npm run build` for both builds and `git diff --check`. Mobile-width Chromium with synthetic data verified photo rendering before any attendance write for both name and QR token paths, Cancel without a write, and a single write after explicit confirmation (S06/T06, S07/T07). Restarted the Mac preview and confirmed its HTTP response. Physical camera, Wi-Fi, VPS and human release review remain pending.
+
+## Member age category pills
+
+Added birthday-derived age filters with per-category counts in `apps/web/app/talisay/page.jsx`, shared web styles and `apps/web/lib/member-age.mjs`. Counts match the full directory, including kiosk-only visitors in Unknown Age. Filters start at the first page and the existing search can narrow the chosen category. Age uses the Manila calendar date and rejects invalid or future birthdays. This is a directory UI change with no API or storage changes.
+
+Ran `npm test` (15 passing), `npm run build` on both builds, `git diff --check`, and a Node assertion check for category boundaries and invalid dates. Mobile-width Chromium with synthetic records verified each category and count, All Ages reset, active pill state and no horizontal overflow. This supplements S05/T05. Restarted the local Mac preview and verified the office response. Wi-Fi, VPS and human release review remain pending.
+
+## Schedule one month of weekly services
+
+Added the Weekly for one month option in Services and an authenticated atomic batch action in the attendance API and store. The batch uses Manila date and time, skips existing occurrences by name and start time, and creates Scheduled rows only. [ADR-0016](decisions/ADR-0016-weekly-service-batch.md) covers the calendar rule, compatibility and rollback. The service panel, API, store and regression test changed. No storage migration or production scheduling was performed.
+
+Ran `npm test` (16 passing), `npm run build` on both builds and `git diff --check`. The regression test covers a shorter next month, midnight conversion, duplicate retries, invalid dates and unchanged kiosk assignment. Mobile-width Chromium with synthetic data scheduled five dates and verified an identical retry skipped all five. This supplements S08/T08. Restarted the Mac preview and verified the office response. Wi-Fi, VPS and human release review remain pending.
+
+## Automatic kiosk check-in windows
+
+Added opt-in automatic kiosk opening for one-off services and weekly batches, plus a toggle on upcoming services. The kiosk uses the existing polling cycle and remains limited to one service, with active staff assignment taking precedence. Changed the Services panel, attendance API, store and store regression test. [ADR-0017](decisions/ADR-0017-automatic-kiosk-windows.md) records storage compatibility, window precedence and rollback. No production service settings were changed.
+
+Ran `npm test` (17 passing), `npm run build` on both builds and `git diff --check`. Controlled-clock coverage verified start, expiry, overlapping staff assignment, early closure and opt-out. Chromium with synthetic data verified that an already-open kiosk picked up a service automatically and returned to the closed screen when staff closed it. This supplements S08/T08 and S10/T10. Restarted and verified the Mac kiosk preview. Wi-Fi, VPS and human release review remain pending.

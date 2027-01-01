@@ -9,6 +9,7 @@ import { AttendanceDashboard } from './attendance-dashboard.jsx';
 import { AttendancePanel, ServicesPanel } from './service-panels.jsx';
 import { StaffRecovery } from './staff-recovery.jsx';
 import { LeadPanel } from './lead-panel.jsx';
+import { memberAgeCategories, memberAgeCategory } from '../../lib/member-age.mjs';
 import { matchesLead, normalizeLead } from '../../lib/lead.mjs';
 import { isMemberPhoto, validateBackup } from '../../lib/talisay.mjs';
 
@@ -115,6 +116,7 @@ function MemberForm({ row, cats, save, cancel, busy }) {
 export default function TalisayOffice() {
   const [state, setState] = useState(null);
   const [tab, setTab] = useState('Members');
+  const [ageFilter, setAgeFilter] = useState('all');
   const [editing, setEditing] = useState(null);
   const [linking, setLinking] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
@@ -280,6 +282,13 @@ export default function TalisayOffice() {
   const linkedMembers = new Set(personByMember.keys());
   const standalonePeople = people.filter((person) => !linkByPerson.has(person.id));
   const directory = [...members.map((member) => ({ member })), ...standalonePeople.map((person) => ({ person }))];
+  const directoryDate = today();
+  const ageCounts = { all:directory.length };
+  const filteredDirectory = directory.filter(({ member }) => {
+    const category = memberAgeCategory(member?.birthday, directoryDate);
+    ageCounts[category] = (ageCounts[category] ?? 0) + 1;
+    return ageFilter === 'all' || ageFilter === category;
+  });
   const linkedMember = (record) => lookup.get(linkByPerson.get(record.person_id));
   const displayName = (record) => linkedMember(record)?.name ?? record.name;
   const displayPhoto = (record) => linkedMember(record)?.profilePhoto;
@@ -353,6 +362,15 @@ export default function TalisayOffice() {
           <dl className="member-totals" aria-label="Member totals">
             {memberTotals.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
+          <fieldset className="member-age-filter">
+            <legend>Age category <span>(from birthday)</span></legend>
+            <div className="actions">
+              {[{ id:'all', label:'All Ages' }, ...memberAgeCategories].map(({ id, label }) =>
+                <button key={id} type="button" aria-pressed={ageFilter === id} onClick={() => setAgeFilter(id)}>
+                  {label} <span>{ageCounts[id] ?? 0}</span>
+                </button>)}
+            </div>
+          </fieldset>
           {editing && <FormDialog title={editing === 'new' ? 'Add member' : 'Edit member'}
             dismiss={dismissMemberDialog} busy={busy} error={error}>
             {memberForm}
@@ -389,7 +407,8 @@ export default function TalisayOffice() {
               <div className="actions"><Submit busy={busy}>Connect member</Submit><button type="button" disabled={busy} onClick={dismissMemberDialog}>Cancel</button></div>
             </form>
           </FormDialog>}
-          <SearchPage items={directory} label="Search members and visitors" empty="No members or visitors yet."
+          <SearchPage key={ageFilter} items={filteredDirectory} label="Search members and visitors"
+            empty={ageFilter === 'all' ? 'No members or visitors yet.' : 'No members or visitors in this age category.'}
             searchText={({ member, person }) => member
               ? `${member.name} ${member.group ?? ''} ${member.status ?? ''} ${member.active === false ? 'inactive' : 'active'}`
               : `${person.name} ${person.kind} ${person.code}`}>

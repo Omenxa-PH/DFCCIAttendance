@@ -146,6 +146,15 @@ export async function POST(request) {
       case 'assignKiosk': db.assignKiosk(id(input.serviceId)); message = 'Service assigned to kiosk.'; break;
       case 'register': db.register(input); message = 'Profile registered.'; break;
       case 'schedule': db.schedule(input); message = 'Service scheduled.'; break;
+      case 'scheduleMonth': {
+        const { scheduled, skipped } = db.scheduleMonth(input);
+        message = `${scheduled} new service dates scheduled. ${skipped} existing dates skipped.`;
+        break;
+      }
+      case 'setAutoOpen':
+        db.setAutoOpen(id(input.serviceId), input.enabled);
+        message = input.enabled ? 'Automatic kiosk check-in enabled.' : 'Automatic kiosk check-in disabled.';
+        break;
       case 'open': db.setState(id(input.serviceId), 'Open'); message = 'Check-in is open for 60 minutes.'; break;
       case 'close': db.setState(id(input.serviceId), 'Closed'); message = 'Check-in closed.'; break;
       case 'checkIn': message = db.checkIn(id(input.serviceId), id(input.personId)); break;
