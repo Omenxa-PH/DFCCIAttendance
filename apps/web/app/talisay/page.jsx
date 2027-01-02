@@ -182,7 +182,7 @@ export default function TalisayOffice() {
     }
   }
 
-  async function attendanceAction(payload) {
+  async function attendanceAction(payload, showError = setError) {
     if (busy) return false;
     setBusy(true);
     setError('');
@@ -204,7 +204,7 @@ export default function TalisayOffice() {
       if (result.card) setCard(result.card);
       return true;
     } catch (cause) {
-      setError(cause.message);
+      showError(cause.message);
       return false;
     } finally {
       setBusy(false);
@@ -434,7 +434,7 @@ export default function TalisayOffice() {
           </SearchPage>
         </section>}
         {tab === 'LEAD' && <LeadPanel members={members} busy={busy} commit={(row) => saveRow('members',row)} />}
-        {tab === 'Services' && <ServicesPanel services={services} busy={busy} send={attendanceAction}
+        {tab === 'Services' && <ServicesPanel services={services} attendance={attendance} busy={busy} send={attendanceAction}
           selectService={(serviceId) => { setSelectedService(serviceId); choose('Attendance'); }} />}
         {tab === 'Attendance dashboard' && <AttendanceDashboard services={services} attendance={attendance}
           month={selectedMonth} setMonth={setMonth} refresh={refreshAttendance} exportDisabled={Boolean(error)}

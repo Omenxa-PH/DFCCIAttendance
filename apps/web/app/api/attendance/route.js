@@ -157,6 +157,7 @@ export async function POST(request) {
         break;
       case 'open': db.setState(id(input.serviceId), 'Open'); message = 'Check-in is open for 60 minutes.'; break;
       case 'close': db.setState(id(input.serviceId), 'Closed'); message = 'Check-in closed.'; break;
+      case 'deleteService': db.deleteService(id(input.serviceId)); message = 'Service deleted.'; break;
       case 'checkIn': message = db.checkIn(id(input.serviceId), id(input.personId)); break;
       case 'reverse': db.reverse(id(input.serviceId), id(input.personId), input.reason); message = 'Attendance reversed.'; break;
       default: throw new InputError('Unknown action.');

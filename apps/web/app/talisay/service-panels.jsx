@@ -3,6 +3,7 @@
 import { isMemberPhoto } from '../../lib/talisay.mjs';
 
 import { useState } from 'react';
+import { FormDialog } from '../form-dialog.jsx';
 import { SearchPage, SearchSelect } from './search-page.jsx';
 
 const zone = 'Asia/Manila';
@@ -10,7 +11,10 @@ const dateTime = new Intl.DateTimeFormat('en-PH', { timeZone: zone, dateStyle: '
 const serviceState = (service) => service.state === 'Open' && Date.now() >= service.closes_at ? 'Window ended' : service.state;
 const defaultDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-export function ServicesPanel({ services, send, busy, selectService }) {
+export function ServicesPanel({ services, attendance, send, busy, selectService }) {
+  const [deleting, setDeleting] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const history = new Set(attendance.map((record) => record.service_id));
   return <>
     <section className="panel"><h2>Schedule a service</h2>
       <form className="form inline-form" onSubmit={async (event) => {
@@ -27,7 +31,7 @@ export function ServicesPanel({ services, send, busy, selectService }) {
           <option value="once">One time</option>
           <option value="monthly-window">Weekly for one month</option>
         </select></label>
-        <label className="checkbox"><input type="checkbox" name="autoOpen" /> Open kiosk automatically for 60 minutes</label>
+        <label className="checkbox"><input type="checkbox" name="autoOpen" defaultChecked /> Open kiosk automatically for 60 minutes</label>
         <button className="primary" disabled={busy}>{busy ? 'Working…' : 'Schedule'}</button>
       </form>
     </section>
@@ -47,10 +51,23 @@ export function ServicesPanel({ services, send, busy, selectService }) {
           {serviceState(item) === 'Open' && <button disabled={busy} onClick={async () => { if (await send({ action:'assignKiosk', serviceId:item.id })) window.open('/kiosk','_blank','noopener'); }}>Open service kiosk</button>}
           {item.state === 'Open' && <button disabled={busy} onClick={() => send({ action: 'close', serviceId: item.id })}>Close check-in</button>}
           <button disabled={busy} onClick={() => selectService(item.id)}>View attendance</button>
+          {!history.has(item.id) && serviceState(item) !== 'Open' && <button type="button" className="delete-service"
+            disabled={busy} aria-haspopup="dialog" onClick={() => { setDeleteError(''); setDeleting(item); }}>Delete service</button>}
         </div>
       </li>)}</ul>}
       </SearchPage>
     </section>
+    {deleting && <FormDialog title="Delete service" busy={busy} error={deleteError} dismiss={() => setDeleting(null)}>
+      <p>Delete <strong>{deleting.name}</strong> on {dateTime.format(deleting.starts_at)}?</p>
+      <div className="actions">
+        <button type="button" className="delete-service" disabled={busy} onClick={async () => {
+          setDeleteError('');
+          const deleted = await send({ action:'deleteService', serviceId:deleting.id }, setDeleteError);
+          if (deleted) setDeleting(null);
+        }}>{busy ? 'Deleting…' : 'Delete service'}</button>
+        <button type="button" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button>
+      </div>
+    </FormDialog>}
   </>;
 }
 

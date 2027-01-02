@@ -199,3 +199,29 @@ test('automatic kiosk windows start and end at scheduled times and yield to a st
     store.close();
   }
 });
+
+test('service deletion prevents active or historical removal and never reuses deleted IDs', () => {
+  const now = Date.parse('2027-01-03T01:00:00Z');
+  const store = createStore(':memory:', () => now);
+  try {
+    const startsAt = '2027-01-03T09:00:00+08:00';
+    store.schedule({ name:'Automatic fixture', startsAt, autoOpen:true });
+    assert.throws(() => store.deleteService(1), /Close check-in/);
+    store.setState(1, 'Closed');
+    store.deleteService(1);
+    assert.deepEqual(store.snapshot().services, []);
+    assert.throws(() => store.deleteService(1), /already been removed/);
+    assert.equal(store.scheduleMonth({ name:'Automatic fixture', startsAt }).skipped, 0);
+    assert.ok(store.snapshot().services.every((service) => service.id > 1));
+    const service = store.snapshot().services.at(-1);
+    store.register({ name:'Synthetic attendee', code:'DEL-1', kind:'Member', agreed:true });
+    store.setState(service.id, 'Open');
+    store.checkIn(service.id, 1);
+    store.reverse(service.id, 1, 'Synthetic correction');
+    store.setState(service.id, 'Closed');
+    assert.equal(store.snapshot().services.at(-1).present, 0);
+    assert.throws(() => store.deleteService(service.id), /attendance history/);
+  } finally {
+    store.close();
+  }
+});

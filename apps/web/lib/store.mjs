@@ -50,6 +50,9 @@ export function createStore(path, clock = Date.now) {
       opens_at INTEGER, closes_at INTEGER, state TEXT NOT NULL DEFAULT 'Scheduled'
         CHECK(state IN ('Scheduled','Open','Closed'))
     );
+    CREATE TABLE IF NOT EXISTS deleted_services (
+      service_id INTEGER PRIMARY KEY REFERENCES services(id)
+    );
     CREATE TABLE IF NOT EXISTS office_review (
       slot INTEGER PRIMARY KEY CHECK(slot=1),
       revision INTEGER NOT NULL,
@@ -243,7 +246,7 @@ export function createStore(path, clock = Date.now) {
     const week = 7 * 24 * hour;
 
     return atomic(() => {
-      const find = db.prepare('SELECT id FROM services WHERE name=? COLLATE NOCASE AND starts_at=?');
+      const find = db.prepare('SELECT id FROM services WHERE name=? COLLATE NOCASE AND starts_at=? AND id NOT IN (SELECT service_id FROM deleted_services)');
       let scheduled = 0;
       let skipped = 0;
       for (let start = starts; start <= end.getTime() - offset; start += week) {
@@ -300,6 +303,26 @@ export function createStore(path, clock = Date.now) {
       } else {
         db.prepare('DELETE FROM kiosk_assignment WHERE service_id=?').run(id);
       }
+    });
+  }
+
+  function deleteService(id) {
+    atomic(() => {
+      const service = db.prepare(`
+        SELECT * FROM services WHERE id=? AND id NOT IN (SELECT service_id FROM deleted_services)
+      `).get(id);
+      if (!service) throw new InputError('This service has already been removed or is unavailable.', 404);
+      const now = clock();
+      if (service.state !== 'Closed' && service.opens_at != null &&
+          service.opens_at <= now && now < service.closes_at) {
+        throw new InputError('Close check-in before deleting this service.', 409);
+      }
+      if (db.prepare('SELECT 1 FROM attendance WHERE service_id=?').get(id)) {
+        throw new InputError('This service has attendance history and cannot be deleted.', 409);
+      }
+      db.prepare("UPDATE services SET state='Closed' WHERE id=?").run(id);
+      db.prepare('DELETE FROM kiosk_assignment WHERE service_id=?').run(id);
+      db.prepare('INSERT INTO deleted_services(service_id) VALUES(?)').run(id);
     });
   }
 
@@ -560,6 +583,7 @@ export function createStore(path, clock = Date.now) {
         SELECT s.*, COUNT(a.person_id) - COUNT(r.person_id) AS present
         FROM services s LEFT JOIN attendance a ON a.service_id=s.id
         LEFT JOIN reversals r ON r.service_id=a.service_id AND r.person_id=a.person_id
+        WHERE s.id NOT IN (SELECT service_id FROM deleted_services)
         GROUP BY s.id ORDER BY s.starts_at DESC, s.id DESC
       `).all().map((service) => {
         if (service.state !== 'Scheduled' || service.opens_at == null || now < service.opens_at) return service;
@@ -574,5 +598,5 @@ export function createStore(path, clock = Date.now) {
     };
   }
 
-  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, scheduleMonth, setAutoOpen, setState, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskPreview, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
+  return { configured, setup, login, authenticated, logout, createRecoveryCode, issueEmailRecovery, recoverStaff, register, schedule, scheduleMonth, setAutoOpen, setState, deleteService, checkIn, reverse, snapshot, office, saveOffice, linkOfficeMember, officeAttendance, kioskInfo, kioskCheckIn, kioskPreview, kioskFind, kioskSuggestions, kioskSearchCheckIn, kioskRegister, assignKiosk, issueCard, close: () => db.close() };
 }

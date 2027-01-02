@@ -522,3 +522,13 @@ Ran `npm test` (17 passing), `npm run build` on both builds and `git diff --chec
 Scoped the layout change to the service register in `apps/web/app/talisay/service-panels.jsx` and `apps/web/app/globals.css`. Each row uses a fixed status column, with actions on the right when space permits and below the details at narrow widths. No state, data or contract change.
 
 Ran `npm test` (17 passing), `npm run build` on both builds and `git diff --check`. Chromium with synthetic Closed, Open and Scheduled rows verified identical badge positions, action placement and no horizontal overflow at 1280, 390 and 320 pixels. This supplements the responsive UI coverage in S17/T17. Restarted the Mac preview and confirmed the office response. Wi-Fi and VPS deployment, physical-device checks and release review remain pending.
+
+## Delete a service
+
+Added a staff confirmation dialog and authenticated service deletion. Active check-in windows must be closed first. Attendance history, including reversals, blocks deletion. Updated the Services panel, office error handling, shared styles, API, SQLite store and regression test. [ADR-0018](decisions/ADR-0018-service-deletion.md) records the retained ID marker, compatibility and rollback behavior.
+
+Ran `npm test` (18 passing), `npm run build` on both builds and `git diff --check`. The regression verified active-window and attendance protection, retention of service IDs and rescheduling. A synthetic mobile-width Chromium test verified confirmation, Cancel, roster removal and signed-out denial. The first browser attempt could not resolve the prior temporary Playwright install. Reinstalled Playwright in a temporary directory and reran successfully. This supplements S08/T08 and S14/T14. Restarted the Mac preview and verified the office response. No existing service was deleted. Wi-Fi, VPS and human release review remain pending.
+
+## Default automatic opening for new services
+
+The staff Services form now checks automatic opening by default for a single service or weekly batch. Staff can uncheck it before saving. The form resets to the checked default on success. This changes only `apps/web/app/talisay/service-panels.jsx` and applies to newly created services. Ran `npm test` (18 passing), `npm run build` on both builds and `git diff --check`. Chromium with synthetic data verified the single and weekly defaults, form reset and opt-out, supplementing S08/T08 and S10/T10. Restarted the Mac preview and confirmed the office response. Wi-Fi, VPS and human release review remain pending.
