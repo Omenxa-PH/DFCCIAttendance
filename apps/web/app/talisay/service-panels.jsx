@@ -1,5 +1,7 @@
 'use client';
 
+import { checkInWindowMinutes } from '../../lib/check-in-window.mjs';
+
 import { isMemberPhoto } from '../../lib/talisay.mjs';
 
 import { useState } from 'react';
@@ -31,7 +33,7 @@ export function ServicesPanel({ services, attendance, send, busy, selectService 
           <option value="once">One time</option>
           <option value="monthly-window">Weekly for one month</option>
         </select></label>
-        <label className="checkbox"><input type="checkbox" name="autoOpen" defaultChecked /> Open kiosk automatically for 60 minutes</label>
+        <label className="checkbox"><input type="checkbox" name="autoOpen" defaultChecked /> Open kiosk automatically for {checkInWindowMinutes} minutes</label>
         <button className="primary" disabled={busy}>{busy ? 'Working…' : 'Schedule'}</button>
       </form>
     </section>
@@ -53,7 +55,7 @@ export function ServicesPanel({ services, attendance, send, busy, selectService 
               onClick={() => { setDeleteError(''); setDeleting(item); }}>Delete service</button>
             {deleteBlocked && <small className="service-action-note" id={reasonId}>{deleteBlocked}</small>}
             {item.state === 'Scheduled' && <button type="button" className="primary" disabled={busy}
-              onClick={async () => { if (await send({ action: 'open', serviceId: item.id })) selectService(item.id); }}>Start check-in · 60 min</button>}
+              onClick={async () => { if (await send({ action: 'open', serviceId: item.id })) selectService(item.id); }}>Start check-in · {checkInWindowMinutes} min</button>}
             {item.state === 'Scheduled' && item.starts_at > Date.now() && <button type="button" disabled={busy}
               aria-pressed={item.opens_at != null} onClick={() => send({ action:'setAutoOpen', serviceId:item.id, enabled:item.opens_at == null })}>
               {item.opens_at == null ? 'Enable auto-open' : 'Disable auto-open'}

@@ -538,3 +538,15 @@ The staff Services form now checks automatic opening by default for a single ser
 The Services panel now uses fixed View attendance and Delete service columns, with management actions below. Delete service is visible on every row and shows a reason when blocked by an active check-in window or attendance history. Server deletion rules and stored records are unchanged. Updated the Services panel and shared stylesheet.
 
 Ran `npm test` (18 passing), `npm run build` on both builds and `git diff --check`. Chromium verified aligned action positions at 1280, 390 and 320 pixels, no horizontal overflow, and the enabled, open-window and attendance-history cases with synthetic records. This supplements S17/T17 and S08/T08. Restarted the Mac preview and verified the office response. Wi-Fi, VPS and human release review remain pending.
+
+## Targeted test service cleanup utility
+
+Added `tools/delete-test-services.mjs` for the two closed services identified by the requester. It requires an exact name and Manila start minute for each record. The default is a read-only preview. The explicit apply path creates a private SQLite backup, rechecks the targets and removes their check-ins, reversals and kiosk links in one transaction while preserving service IDs as deletion markers. The app schema and UI are unchanged. No local review or VPS records were changed.
+
+Ran `node --check tools/delete-test-services.mjs`, `git diff --check`, and the preview and apply commands on a disposable synthetic database. Verified the backup retained the original records and that the script preserved an adjacent same-name service and member identity. This is supplemental S14/T14 and S24/T24 evidence, not a release gate. The requester owns the VPS run and review of the two preview matches.
+
+## 120-minute service check-in windows
+
+The Services panel, authenticated attendance API and SQLite store now share a 120-minute window for staff starts and automatic opening. The startup update extends upcoming legacy automatic windows and preserves already-started and elapsed windows. Updated the controlled-clock regression and ADR-0017. No schema change.
+
+Ran `npm test` (18 passing), both `npm run build` checks and `git diff --check`. The clock tests verified the final included millisecond and exact expiry. A disposable SQLite check verified upgrade, idempotence and preservation of active and manual windows, supplementing S10/T10. Restarted the Mac preview and confirmed the kiosk API response. Wi-Fi, VPS, physical devices and release review remain pending.

@@ -32,7 +32,7 @@ test('authority preserves canonical attendance and reversal across restart', () 
     store = createStore(file, () => now);
     assert.equal(store.snapshot().services[0].present, 0);
     assert.equal(store.snapshot().attendance[0].reason, 'Wrong service');
-    now += 3_600_000;
+    now += 7_200_000;
     assert.throws(() => store.checkIn(service.id, 1), /outside its open/);
     assert.equal(store.authenticated(session), false);
   } finally {
@@ -86,7 +86,9 @@ test('public kiosk is scoped to an assigned open service and an opaque card', ()
     assert.throws(() => store.kioskCheckIn(1, current), /window has ended/);
     store.assignKiosk(1);
     assert.equal(store.kioskInfo().service.id, 1);
-    now += 3_600_000;
+    now += 7_199_999;
+    assert.ok(store.kioskInfo().service);
+    now++;
     assert.equal(store.kioskInfo().service, null);
     assert.throws(() => store.kioskCheckIn(1, current), /window has ended/);
   } finally {
@@ -189,7 +191,9 @@ test('automatic kiosk windows start and end at scheduled times and yield to a st
 
     now = starts + 7 * 24 * 3_600_000;
     assert.equal(store.kioskInfo().service.id, 2);
-    now += 3_600_000;
+    now += 7_199_999;
+    assert.ok(store.kioskInfo().service);
+    now++;
     assert.equal(store.kioskInfo().service, null);
     store.setAutoOpen(3, false);
     now = starts + 14 * 24 * 3_600_000;

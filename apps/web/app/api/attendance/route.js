@@ -1,3 +1,4 @@
+import { checkInWindowMinutes } from '../../../lib/check-in-window.mjs';
 import { after } from 'next/server';
 import QRCode from 'qrcode';
 import { previewAccess, previewRejection } from '../../../lib/preview-access.mjs';
@@ -155,7 +156,7 @@ export async function POST(request) {
         db.setAutoOpen(id(input.serviceId), input.enabled);
         message = input.enabled ? 'Automatic kiosk check-in enabled.' : 'Automatic kiosk check-in disabled.';
         break;
-      case 'open': db.setState(id(input.serviceId), 'Open'); message = 'Check-in is open for 60 minutes.'; break;
+      case 'open': db.setState(id(input.serviceId), 'Open'); message = `Check-in is open for ${checkInWindowMinutes} minutes.`; break;
       case 'close': db.setState(id(input.serviceId), 'Closed'); message = 'Check-in closed.'; break;
       case 'deleteService': db.deleteService(id(input.serviceId)); message = 'Service deleted.'; break;
       case 'checkIn': message = db.checkIn(id(input.serviceId), id(input.personId)); break;

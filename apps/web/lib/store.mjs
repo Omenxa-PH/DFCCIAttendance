@@ -1,3 +1,4 @@
+import { checkInWindowMs } from './check-in-window.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { emptyOffice, isMemberPhoto, validateBackup } from './talisay.mjs';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -83,6 +84,11 @@ export function createStore(path, clock = Date.now) {
       FOREIGN KEY(service_id, person_id) REFERENCES attendance(service_id, person_id)
     );
   `);
+
+  db.prepare(`
+    UPDATE services SET closes_at=starts_at+?
+    WHERE state='Scheduled' AND opens_at=starts_at AND closes_at=starts_at+? AND starts_at>?
+  `).run(checkInWindowMs, hour, clock());
 
   function atomic(action) {
     db.exec('BEGIN IMMEDIATE');
@@ -219,7 +225,7 @@ export function createStore(path, clock = Date.now) {
 
   function insertService(name, starts, autoOpen) {
     db.prepare('INSERT INTO services(name,starts_at,opens_at,closes_at) VALUES(?,?,?,?)')
-      .run(name, starts, autoOpen ? starts : null, autoOpen ? starts + hour : null);
+      .run(name, starts, autoOpen ? starts : null, autoOpen ? starts + checkInWindowMs : null);
   }
 
   function schedule(input) {
@@ -266,7 +272,7 @@ export function createStore(path, clock = Date.now) {
       UPDATE services SET opens_at=CASE WHEN ? THEN starts_at ELSE NULL END,
         closes_at=CASE WHEN ? THEN starts_at+? ELSE NULL END
       WHERE id=? AND state='Scheduled' AND starts_at>?
-    `).run(Number(enabled), Number(enabled), hour, id, clock());
+    `).run(Number(enabled), Number(enabled), checkInWindowMs, id, clock());
     if (!change.changes) throw new InputError('Automatic check-in can be changed for upcoming scheduled services.', 409);
   }
 
@@ -294,7 +300,7 @@ export function createStore(path, clock = Date.now) {
       const now = clock();
       const changed = state === 'Open'
         ? db.prepare("UPDATE services SET state='Open', opens_at=?, closes_at=? WHERE id=? AND state='Scheduled'")
-            .run(now, now + hour, id).changes
+            .run(now, now + checkInWindowMs, id).changes
         : db.prepare(`UPDATE services SET state='Closed' WHERE id=? AND
             (state='Open' OR (state='Scheduled' AND opens_at<=? AND closes_at>?))`).run(id, now, now).changes;
       if (!changed) throw new InputError('The service status changed. Refresh and try again.', 409);
