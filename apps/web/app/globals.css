@@ -198,12 +198,14 @@ button:disabled{cursor:default;opacity:.6}
 .member-age-filter button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:white}
 
 .service-register{container-type:inline-size}
-.service-register>li{display:grid;grid-template-columns:minmax(0,1fr) 8rem}
+.service-register>li{display:grid;grid-template-columns:minmax(0,1fr) 8rem;align-items:start}
 .service-register>li>div:first-child{overflow-wrap:anywhere}
 .service-register>li>.state{justify-self:start}
-.service-register>li>.actions{grid-column:1/-1}
+.service-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.service-actions button{padding-inline:8px;white-space:normal}
+.service-action-note{grid-column:1/-1;text-align:right}
 @container (min-width:640px){
  .service-register>li{grid-template-columns:minmax(0,1fr) 8rem minmax(0,1.4fr)}
- .service-register>li>.actions{grid-column:3;justify-content:flex-end}
+ .service-actions{grid-column:3}
 }
 button.delete-service{color:#a12828}

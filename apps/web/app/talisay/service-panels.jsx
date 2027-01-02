@@ -38,23 +38,33 @@ export function ServicesPanel({ services, attendance, send, busy, selectService 
     <section className="panel"><h2>Service register</h2>
       <SearchPage items={services} label="Search services" empty="No services scheduled yet."
         searchText={(item) => [item.name,dateTime.format(item.starts_at),serviceState(item)].join(' ')}>
-      {(rows) => <ul className="rows service-register">{rows.map((item) => <li key={item.id}>
-        <div><strong>{item.name}</strong><small>{dateTime.format(item.starts_at)}</small></div>
-        <span className="state">{serviceState(item)}</span>
-        <div className="actions">
-          {item.state === 'Scheduled' && item.starts_at > Date.now() && <button disabled={busy}
-            aria-pressed={item.opens_at != null} onClick={() => send({ action:'setAutoOpen', serviceId:item.id, enabled:item.opens_at == null })}>
-            {item.opens_at == null ? 'Enable auto-open' : 'Disable auto-open'}
-          </button>}
-          {item.state === 'Scheduled' && <button className="primary" disabled={busy}
-            onClick={async () => { if (await send({ action: 'open', serviceId: item.id })) selectService(item.id); }}>Start check-in · 60 min</button>}
-          {serviceState(item) === 'Open' && <button disabled={busy} onClick={async () => { if (await send({ action:'assignKiosk', serviceId:item.id })) window.open('/kiosk','_blank','noopener'); }}>Open service kiosk</button>}
-          {item.state === 'Open' && <button disabled={busy} onClick={() => send({ action: 'close', serviceId: item.id })}>Close check-in</button>}
-          <button disabled={busy} onClick={() => selectService(item.id)}>View attendance</button>
-          {!history.has(item.id) && serviceState(item) !== 'Open' && <button type="button" className="delete-service"
-            disabled={busy} aria-haspopup="dialog" onClick={() => { setDeleteError(''); setDeleting(item); }}>Delete service</button>}
-        </div>
-      </li>)}</ul>}
+      {(rows) => <ul className="rows service-register">{rows.map((item) => {
+        const status = serviceState(item);
+        const deleteBlocked = history.has(item.id) ? 'Attendance history exists.' :
+          status === 'Open' ? 'Close check-in first.' : '';
+        const reasonId = `service-delete-reason-${item.id}`;
+        return <li key={item.id}>
+          <div><strong>{item.name}</strong><small>{dateTime.format(item.starts_at)}</small></div>
+          <span className="state">{status}</span>
+          <div className="service-actions">
+            <button type="button" disabled={busy} onClick={() => selectService(item.id)}>View attendance</button>
+            <button type="button" className="delete-service" disabled={busy || Boolean(deleteBlocked)}
+              aria-describedby={deleteBlocked ? reasonId : undefined} aria-haspopup="dialog"
+              onClick={() => { setDeleteError(''); setDeleting(item); }}>Delete service</button>
+            {deleteBlocked && <small className="service-action-note" id={reasonId}>{deleteBlocked}</small>}
+            {item.state === 'Scheduled' && <button type="button" className="primary" disabled={busy}
+              onClick={async () => { if (await send({ action: 'open', serviceId: item.id })) selectService(item.id); }}>Start check-in · 60 min</button>}
+            {item.state === 'Scheduled' && item.starts_at > Date.now() && <button type="button" disabled={busy}
+              aria-pressed={item.opens_at != null} onClick={() => send({ action:'setAutoOpen', serviceId:item.id, enabled:item.opens_at == null })}>
+              {item.opens_at == null ? 'Enable auto-open' : 'Disable auto-open'}
+            </button>}
+            {status === 'Open' && <button type="button" disabled={busy}
+              onClick={async () => { if (await send({ action:'assignKiosk', serviceId:item.id })) window.open('/kiosk','_blank','noopener'); }}>Open service kiosk</button>}
+            {item.state === 'Open' && <button type="button" disabled={busy}
+              onClick={() => send({ action:'close', serviceId:item.id })}>Close check-in</button>}
+          </div>
+        </li>;
+      })}</ul>}
       </SearchPage>
     </section>
     {deleting && <FormDialog title="Delete service" busy={busy} error={deleteError} dismiss={() => setDeleting(null)}>

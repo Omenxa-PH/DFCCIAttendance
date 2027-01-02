@@ -532,3 +532,9 @@ Ran `npm test` (18 passing), `npm run build` on both builds and `git diff --chec
 ## Default automatic opening for new services
 
 The staff Services form now checks automatic opening by default for a single service or weekly batch. Staff can uncheck it before saving. The form resets to the checked default on success. This changes only `apps/web/app/talisay/service-panels.jsx` and applies to newly created services. Ran `npm test` (18 passing), `npm run build` on both builds and `git diff --check`. Chromium with synthetic data verified the single and weekly defaults, form reset and opt-out, supplementing S08/T08 and S10/T10. Restarted the Mac preview and confirmed the office response. Wi-Fi, VPS and human release review remain pending.
+
+## Service action alignment and delete availability
+
+The Services panel now uses fixed View attendance and Delete service columns, with management actions below. Delete service is visible on every row and shows a reason when blocked by an active check-in window or attendance history. Server deletion rules and stored records are unchanged. Updated the Services panel and shared stylesheet.
+
+Ran `npm test` (18 passing), `npm run build` on both builds and `git diff --check`. Chromium verified aligned action positions at 1280, 390 and 320 pixels, no horizontal overflow, and the enabled, open-window and attendance-history cases with synthetic records. This supplements S17/T17 and S08/T08. Restarted the Mac preview and verified the office response. Wi-Fi, VPS and human release review remain pending.
