@@ -62,7 +62,7 @@ export function ServicesPanel({ services, attendance, send, busy, selectService 
             </button>}
             {status === 'Open' && <button type="button" disabled={busy}
               onClick={async () => { if (await send({ action:'assignKiosk', serviceId:item.id })) window.open('/kiosk','_blank','noopener'); }}>Open service kiosk</button>}
-            {item.state === 'Open' && <button type="button" disabled={busy}
+            {status === 'Open' && <button type="button" disabled={busy}
               onClick={() => send({ action:'close', serviceId:item.id })}>Close check-in</button>}
           </div>
         </li>;

@@ -550,3 +550,13 @@ Ran `node --check tools/delete-test-services.mjs`, `git diff --check`, and the p
 The Services panel, authenticated attendance API and SQLite store now share a 120-minute window for staff starts and automatic opening. The startup update extends upcoming legacy automatic windows and preserves already-started and elapsed windows. Updated the controlled-clock regression and ADR-0017. No schema change.
 
 Ran `npm test` (18 passing), both `npm run build` checks and `git diff --check`. The clock tests verified the final included millisecond and exact expiry. A disposable SQLite check verified upgrade, idempotence and preservation of active and manual windows, supplementing S10/T10. Restarted the Mac preview and confirmed the kiosk API response. Wi-Fi, VPS, physical devices and release review remain pending.
+
+## Saturday Devotion date correction utility
+
+Added `tools/correct-saturday-devotion-date.mjs`. It previews the exact Jan 30, 2027, 4:30 AM Manila occurrence and rejects ambiguous, active or conflicting matches. The explicit apply command makes a private SQLite backup and changes only the scheduled start to Jan 2 at the same local time. The service ID, kiosk window and attendance timestamps stay intact. No application contract or live database was changed.
+
+Ran `node --check tools/correct-saturday-devotion-date.mjs`, `git diff --check`, and preview and apply against a disposable SQLite store. An initial verification assertion compared values with different JavaScript prototypes. Normalized the row objects and verified that only the start date changed and the backup, attendance and reversals matched as expected. This supplements S08/T08 and S14/T14. The VPS run remains with the requester.
+
+## Hide Close check-in for ended services
+
+Changed `apps/web/app/talisay/service-panels.jsx` so the Close check-in action follows the displayed Open status. Closed and Window ended rows omit it. This is a UI change with no data or API changes. Ran `npm test` (18 passing), both web builds and `git diff --check`. Chromium with synthetic services and a controlled browser clock verified the Open, Closed and Window ended cases, supplementing S10/T10. Restarted the Mac preview and verified the office response. Wi-Fi and VPS deploys and release review remain pending.
